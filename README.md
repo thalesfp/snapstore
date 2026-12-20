@@ -794,6 +794,10 @@ A per-store client, passed through constructor options, overrides the global one
 - Inject dependencies (other stores, `httpClient`) through constructors to keep stores testable.
 - Do not store functions in state.
 
+## Development checks
+
+Run `npm ci`, then `npm run typecheck` and `npm test` against the source tree. After `npm run build`, run `npm run test:types` to check the declarations that consumers import.
+
 ## Example App
 
 A full Vite + React 19 demo lives in [`example/`](./example/): shared stores, scoped detail views, form submission, auth state, and URL-backed todo filters.
