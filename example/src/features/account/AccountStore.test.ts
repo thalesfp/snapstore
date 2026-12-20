@@ -153,3 +153,64 @@ it("does not let a previous success timer reset a new pending save", async () =>
     vi.useRealTimers();
   }
 });
+
+describe("pending profile saves", () => {
+  function startSave() {
+    const user = { ...UPDATED_USER, name: "Old", theme: "dark" as const };
+    const auth = new AuthStore();
+    auth.setUser(user);
+    const store = new AccountStore(auth);
+    store.startProfile();
+    store.setValue("name", "Saved");
+    let finish!: (response: unknown) => void;
+    setHttpClient({ request: vi.fn().mockImplementation(() => new Promise(resolve => { finish = resolve; })) });
+    const pending = store.updateProfile();
+    return { auth, user, store, async confirm() {
+      finish({ user: { ...user, name: "Saved" }, token: "demo" });
+      await pending;
+    } };
+  }
+
+  it("applies a confirmed save after leaving the page without restarting feedback", async () => {
+    const { auth, store, confirm } = startSave();
+    store.reset();
+    await confirm();
+    store.startProfile();
+    expect(auth.user?.name).toBe("Saved");
+    expect(store.values.name).toBe("Saved");
+    expect(store.getSnapshot().submitStatus.status.isIdle).toBe(true);
+    store.destroy();
+  });
+
+  it("preserves a new draft if the user reopened the page while saving", async () => {
+    const { auth, store, confirm } = startSave();
+    store.reset();
+    store.startProfile();
+    store.setValue("name", "New draft");
+    await confirm();
+    expect(auth.user?.name).toBe("Saved");
+    expect(store.values.name).toBe("New draft");
+    store.destroy();
+  });
+
+  it("ignores a late save after the active account changes", async () => {
+    const { auth, user, store, confirm } = startSave();
+    store.reset();
+    auth.setUser({ ...user, id: "2", name: "Other" });
+    await confirm();
+    expect(auth.user?.name).toBe("Other");
+    expect(auth.token).toBeNull();
+    store.destroy();
+  });
+
+  it("prevents an older save from overriding a later successful one", async () => {
+    const { auth, user, store, confirm } = startSave();
+    store.setValue("name", "Latest");
+    setHttpClient({ request: vi.fn().mockResolvedValue({ user: { ...user, name: "Latest" }, token: "demo" }) });
+    await store.updateProfile();
+    await confirm();
+    expect(auth.user?.name).toBe("Latest");
+    expect(store.values.name).toBe("Latest");
+    store.destroy();
+  });
+});

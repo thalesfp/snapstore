@@ -75,3 +75,25 @@ test("profile initializes after delayed user restoration", async ({ page }) => {
   await expect(page.locator(".user-info")).toHaveText("Demo User");
   await expect(page.getByTestId("profile-name")).toHaveValue("Demo User");
 });
+
+test("leaving the profile during a save keeps the confirmed name", async ({ page }) => {
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/account/profile", async route => {
+    const response = await route.fetch();
+    await waiting;
+    await route.fulfill({ response });
+  });
+  await page.getByRole("link", { name: "Profile" }).click();
+  await page.getByTestId("profile-name").fill("Saved");
+  const sent = page.waitForRequest("**/api/account/profile");
+  await page.getByRole("button", { name: "Save" }).click();
+  await sent;
+  await page.getByRole("link", { name: "Back to Todos" }).click();
+  await expect(page.getByRole("heading", { name: "Todos" })).toBeVisible();
+  release();
+  await expect(page.locator(".user-info")).toHaveText("Saved");
+  await page.getByRole("link", { name: "Profile" }).click();
+  await expect(page.getByTestId("profile-name")).toHaveValue("Saved");
+  await expect(page.locator(".profile-success")).toHaveCount(0);
+});
