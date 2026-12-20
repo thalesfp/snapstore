@@ -1,3 +1,5 @@
+import { syncToUrl, type UrlParams } from "@snapstore/url";
+import { FILTER_VALUES } from "../../shared/types";
 import { SnapStore } from "@snapstore/react";
 import type { Subscribable } from "@snapstore/core";
 import type { Todo, CompletedTodo, Filter, User } from "../../shared/types";
@@ -11,7 +13,35 @@ export interface TodoState {
 }
 
 export class TodoStore extends SnapStore<TodoState, TodoOp> {
+  private unsubscribeFilter?: () => void;
   private pending = new Map<string, { base: Partial<Todo>; patches: Partial<Todo>[] }>();
+
+  startFilterSync(source: UrlParams<{ filter?: string }>) {
+    this.stopFilterSync();
+    const path = window.location.pathname;
+    const read = () => {
+      if (window.location.pathname !== path) return;
+      const value = source.getSnapshot().filter;
+      this.setFilter(FILTER_VALUES.find(f => f === value) ?? "all");
+    };
+    read();
+    const stopReading = source.subscribe(read);
+    const stopWriting = syncToUrl({
+      getSnapshot: this.getSnapshot,
+      subscribe: cb => this.subscribe("filter", cb),
+    }, { params: { filter: s => s.filter === "all" ? undefined : s.filter } });
+    this.unsubscribeFilter = () => { stopReading(); stopWriting(); };
+  }
+
+  stopFilterSync() {
+    this.unsubscribeFilter?.();
+    this.unsubscribeFilter = undefined;
+  }
+
+  override destroy() {
+    this.stopFilterSync();
+    super.destroy();
+  }
 
   constructor(auth: Subscribable<{ user: User | null }>) {
     super({ todos: [], filter: "all", userId: "" });
