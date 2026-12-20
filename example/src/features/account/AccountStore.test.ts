@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { setHttpClient, type HttpClient } from "@snapstore/form";
 import { AuthStore } from "../auth/AuthStore";
 import { AccountStore } from "./AccountStore";
@@ -128,4 +128,28 @@ describe("AccountStore", () => {
       expect(store.getStatus("update").status.isReady).toBe(true);
     });
   });
+});
+
+it("does not let a previous success timer reset a new pending save", async () => {
+  vi.useFakeTimers();
+  const store = new AccountStore(new AuthStore());
+  const user = { ...UPDATED_USER, theme: "dark" as const };
+  store.loadProfile(user);
+  let finish!: (data: unknown) => void;
+  const request = vi.fn().mockResolvedValueOnce({ user, token: "demo" })
+    .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  setHttpClient({ request });
+  try {
+    await store.updateProfile();
+    const second = store.updateProfile();
+    vi.advanceTimersByTime(2001);
+    expect(store.getStatus("update").status.isLoading).toBe(true);
+    finish({ user, token: "demo" });
+    await second;
+    vi.advanceTimersByTime(2001);
+    expect(store.getSnapshot().submitStatus.status.isIdle).toBe(true);
+  } finally {
+    store.destroy();
+    vi.useRealTimers();
+  }
 });

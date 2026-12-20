@@ -14,6 +14,8 @@ type ProfileValues = z.infer<typeof profileSchema>;
 
 export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
   private auth: AuthStore;
+  private stopLoading?: () => void;
+  private saveId = 0;
   private resetTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(authStore: AuthStore) {
@@ -32,12 +34,50 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
     }
   }
 
+  startProfile() {
+    this.stopLoading?.();
+    if (this.auth.user) {
+      this.loadCurrentProfile();
+      return;
+    }
+    this.setInitialValues({ name: "", email: "", notifications: false, theme: "system" });
+    this.stopLoading = this.auth.subscribe("user", () => {
+      if (!this.auth.user) return;
+      this.stopLoading?.();
+      this.stopLoading = undefined;
+      if (!this.isDirty) this.loadCurrentProfile();
+    });
+  }
+
+  private cancelSave() {
+    this.saveId++;
+    if (this.resetTimer !== null) clearTimeout(this.resetTimer);
+    this.resetTimer = null;
+  }
+
+  override reset() {
+    this.stopLoading?.();
+    this.stopLoading = undefined;
+    this.cancelSave();
+    super.reset();
+  }
+
+  override destroy() {
+    this.stopLoading?.();
+    this.cancelSave();
+    super.destroy();
+  }
+
   updateProfile() {
+    this.cancelSave();
+    this.resetStatus("update");
+    const id = this.saveId;
     return this.submit("update", async (values) => {
       const result = await this.http.request<{ token: string; user: User }>("/api/account/profile", {
         method: "PATCH",
         body: values,
       });
+      if (this.saveId !== id) return;
       this.setInitialValues({
         name: result.user.name,
         email: result.user.email,
@@ -47,10 +87,8 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
       this.auth.setUser(result.user);
       this.auth.setToken(result.token);
 
-      if (this.resetTimer) {
-        clearTimeout(this.resetTimer);
-      }
       this.resetTimer = setTimeout(() => {
+        if (this.saveId !== id) return;
         this.resetTimer = null;
         this.resetStatus("update");
       }, 2000);
