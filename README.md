@@ -741,7 +741,7 @@ const unsub = syncToUrl(todoStore, {
 });
 ```
 
-Empty, `null`, and `undefined` values are omitted from the URL. Call the returned function to stop syncing; call `urlParams.destroy()` to remove navigation listeners.
+Empty strings, `null`, and `undefined` remove the corresponding managed keys. Unrelated query parameters and the hash are preserved. Call the returned function to stop syncing; call `urlParams.destroy()` to remove navigation listeners.
 
 ### Options
 

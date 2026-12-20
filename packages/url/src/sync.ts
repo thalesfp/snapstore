@@ -24,7 +24,7 @@ export function syncToUrl<T extends object, P extends Record<string, unknown> = 
 
   const { params, history: historyMode = "replace" } = options;
   const keys = Object.keys(params);
-  let prev: Record<string, unknown> = {};
+  let prev: Record<string, unknown> | undefined;
 
   return store.subscribe(() => {
     const state = store.getSnapshot();
@@ -36,19 +36,27 @@ export function syncToUrl<T extends object, P extends Record<string, unknown> = 
       }
     }
 
-    if (shallowEqual(prev, next)) return;
+    if (prev && shallowEqual(prev, next)) return;
+
+    // Keep unrelated pairs verbatim (including repeated keys and encoding).
+    const current = window.location.search.slice(1);
+    const pairs = current ? current.split("&").filter(pair => {
+      const name = new URLSearchParams(pair).keys().next().value;
+      return !name || !keys.some(key =>
+        name === key || name.startsWith(key + ".") || name.startsWith(key + "[")
+      );
+    }) : [];
+    const managed = qs.stringify(next, { allowDots: true });
+    if (managed) pairs.push(managed);
+    const nextSearch = pairs.length ? "?" + pairs.join("&") : "";
     prev = next;
-
-    const nextSearch = qs.stringify(next, { addQueryPrefix: true, allowDots: true });
-    const currentSearch = window.location.search || "";
-
-    if (nextSearch === currentSearch || (nextSearch === "?" && currentSearch === "")) return;
+    if (nextSearch === window.location.search) return;
 
     const url = window.location.pathname + nextSearch + window.location.hash;
     if (historyMode === "push") {
       window.history.pushState(null, "", url);
     } else {
-      window.history.replaceState(null, "", url);
+      window.history.replaceState(window.history.state, "", url);
     }
   });
 }

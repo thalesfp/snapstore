@@ -83,7 +83,7 @@ export function createUrlParams<T extends Record<string, unknown> = Record<strin
     }
   };
 
-  let lastSearch = hasBrowser ? window.location.search : "";
+  let lastSearch = hasBrowser && !options.initialParams ? window.location.search : undefined;
 
   const refresh = () => {
     if (!hasBrowser) return;
