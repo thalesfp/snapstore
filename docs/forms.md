@@ -45,7 +45,7 @@ Inside a `submit` handler, use `this.http` for the request. The submit is alread
 
 ### Transformed schemas
 
-Editable fields use the Zod input type. Full validation and submission use the parsed output. The constructor infers both types. When subclassing a form with a transform, supply the third generic explicitly.
+Editable fields keep the type of their initial values even when a schema accepts broader inputs, such as `z.coerce.number()`. For empty placeholders such as a nullable file, the constructor also infers the accepted field type from the schema. Full validation and submission use the parsed output. When subclassing a form with a transform, supply the third generic explicitly.
 
 ```typescript
 const schema = z.object({ name: z.string().transform(value => value.length) });

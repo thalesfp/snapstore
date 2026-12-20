@@ -22,7 +22,7 @@ export interface FormState<V extends Record<string, unknown>> {
   values: V;
   initial: V;
   errors: FormErrors<V>;
-  formErrors: string[];
+  formErrors?: string[];
   submitStatus: OperationState;
 }
 
@@ -91,6 +91,19 @@ export function getBaseSchemaType(schema: unknown): string | null {
   return type;
 }
 
+// Preserve the type of an initialized field even when Zod accepts a broader
+// input (e.g. unknown for coercion). Null and empty placeholders still need
+// the schema's input type so a form can later accept a File or array items.
+type PlaceholderInput<Input, F> = F extends keyof Input
+  ? unknown extends Input[F] ? never : Input[F]
+  : never;
+
+type Editable<V, Input> = {
+  [F in keyof V]: V[F] extends null | undefined | never[]
+    ? V[F] | PlaceholderInput<Input, F>
+    : V[F];
+};
+
 /**
  * Reactive form store backed by a Zod schema. Handles validation, DOM binding, and submit lifecycle.
  * @example
@@ -101,8 +114,9 @@ export class SnapFormStore<
   V extends Record<string, unknown>,
   K extends string = string,
   Output = V,
-> extends ReactSnapStore<FormState<V>, K> {
-  private schema: z.ZodType<Output, V>;
+  Input = unknown,
+> extends ReactSnapStore<FormState<Editable<V, Input>>, K> {
+  private schema: z.ZodType<Output, Input>;
   private submitKey?: K;
   private stopSubmitSync?: () => void;
   private selectedFiles = new WeakSet<HTMLInputElement>();
@@ -112,7 +126,7 @@ export class SnapFormStore<
   private _radioRefs: Map<string, Set<FormElement>> = new Map();
 
   constructor(
-    schema: z.ZodType<Output, V>,
+    schema: z.ZodType<Output, Input>,
     initialValues: V,
     config?: Partial<FormConfig>,
   ) {
@@ -131,7 +145,7 @@ export class SnapFormStore<
   }
 
   /** Current form values. */
-  get values(): V {
+  get values(): Editable<V, Input> {
     return this.state.get("values");
   }
 
@@ -142,7 +156,7 @@ export class SnapFormStore<
 
   /** Schema issues without a field path, e.g. cross-field refinements. */
   get formErrors(): string[] {
-    return this.state.get("formErrors");
+    return this.state.get("formErrors") ?? [];
   }
 
   /** `true` if any field value differs from its initial value. */
@@ -227,27 +241,27 @@ export class SnapFormStore<
   }
 
   /** Read all current values, including any pending DOM input not yet synced to state. */
-  getValues(): V {
+  getValues(): Editable<V, Input> {
     const stateValues = this.state.get("values");
     const merged: Record<string, unknown> = { ...stateValues };
     for (const field of this.registeredFields()) {
       merged[field] = this.getValue(field);
     }
-    return merged as V;
+    return merged as Editable<V, Input>;
   }
 
   /** Read a single field's current value, including any pending DOM input. */
-  getValue<F extends keyof V & string>(field: F): V[F] {
+  getValue<F extends keyof V & string>(field: F): Editable<V, Input>[F] {
     if (this._radioRefs.has(field)) {
-      return this.coerceRadioValue(field) as V[F];
+      return this.coerceRadioValue(field) as Editable<V, Input>[F];
     }
     const el = this._refs.get(field);
-    if (el) return this.coerceRefValue(field, el) as V[F];
+    if (el) return this.coerceRefValue(field, el) as Editable<V, Input>[F];
     return this.state.get(`values.${field}` as any);
   }
 
   /** Programmatically set a field's value. Also syncs the DOM element and triggers change validation. */
-  setValue<F extends keyof V & string>(field: F, value: V[F]): void {
+  setValue<F extends keyof V & string>(field: F, value: Editable<V, Input>[F]): void {
     this.state.set(`values.${field}` as any, storedValue(value));
     this.syncValueToDom(field, value);
     this.handleChange(field);
@@ -376,9 +390,9 @@ export class SnapFormStore<
   }
 
   /** Update initial values and reset the form to them. Useful for populating from an API response. */
-  setInitialValues(values: Partial<V>): void {
+  setInitialValues(values: Partial<Editable<V, Input>>): void {
     const current = this.state.get("initial");
-    const merged = { ...current, ...values } as V;
+    const merged = { ...current, ...values } as Editable<V, Input>;
     this.state.batch(() => {
       this.state.set("values", { ...merged });
       this.state.set("initial", merged);
