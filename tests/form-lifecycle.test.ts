@@ -114,3 +114,29 @@ it("resets after a synchronous handler exception", async () => {
   await Promise.resolve();
   expect(form.getSnapshot().submitStatus.status.isIdle).toBe(true);
 });
+
+it.each([
+  ["plain", z.number()],
+  ["coerced", z.coerce.number()],
+] as const)("distinguishes required, optional and nullable blank %s numbers on submit", async (_, number) => {
+  const schema = z.object({
+    qty: number, optional: number.optional(), nullable: number.nullable(), count: number.default(5),
+  });
+  const form = new SnapFormStore(schema, { qty: 12, optional: 12, nullable: 12, count: 12 });
+  const send = vi.fn().mockResolvedValue(undefined);
+  for (const field of ["qty", "optional", "nullable", "count"] as const) {
+    const input = document.createElement("input");
+    input.type = "number";
+    const reg = form.register(field);
+    input.value = "12";
+    reg.ref(input);
+    input.value = "";
+    reg.onChange();
+  }
+  expect(form.values.qty).toBeNaN();
+  expect(form.submit("save", send)).toBeUndefined();
+  expect(send).not.toHaveBeenCalled();
+  form.setValue("qty", 0);
+  await form.submit("save", send);
+  expect(send).toHaveBeenCalledExactlyOnceWith({ qty: 0, optional: undefined, nullable: null, count: 5 });
+});

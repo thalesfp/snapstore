@@ -41,6 +41,28 @@ const INNER_TYPE_WRAPPERS = new Set([
   "catch", "nonoptional", "success", "readonly",
 ]);
 
+// isNullable() parses null, which a required coerced number accepts as zero.
+// Inspect the input wrappers without running coercion, refinements or defaults.
+function blankNumber(schema?: z.ZodType): number | null | undefined {
+  let nullable = false;
+  let required = false;
+  while (schema) {
+    const def = schema._zod.def as { type: string; innerType?: z.ZodType; in?: z.ZodType };
+    if (def.type === "pipe") {
+      schema = def.in;
+      continue;
+    }
+    if (!INNER_TYPE_WRAPPERS.has(def.type)) break;
+    if (def.type === "nullable") nullable = true;
+    if (def.type === "nonoptional") required = true;
+    if (!required && (def.type === "optional" || def.type === "default" || def.type === "prefault")) {
+      return undefined;
+    }
+    schema = def.innerType;
+  }
+  return nullable ? null : NaN;
+}
+
 /** Recursively unwrap a Zod schema to its base type name (e.g. `"string"`, `"number"`, `"boolean"`). */
 export function getBaseSchemaType(schema: unknown): string | null {
   if (
@@ -430,10 +452,7 @@ export class SnapFormStore<
     const typ = this.getFieldType(field);
     if (typ === "number") {
       if (raw !== "") return Number(raw);
-      const schema = this.objectSchema?.shape[field] as z.ZodType | undefined;
-      if (schema?.isOptional()) return undefined;
-      if (schema?.isNullable()) return null;
-      return NaN;
+      return blankNumber(this.objectSchema?.shape[field]);
     }
     if (typ === "date") {
       if (raw === "") return null;
