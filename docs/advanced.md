@@ -42,7 +42,7 @@ const profileUnderTest = new ProfileStore({
 });
 ```
 
-`derive` compares with `Object.is` to skip no-op updates and cleans up automatically on `destroy()`. The selector should return a stable reference for unchanged values; selecting a primitive (as above) is the safest pattern.
+Resetting a derived path reapplies the current source selection in the same batch. `derive` compares with `Object.is` to skip no-op updates and cleans up automatically on `destroy()`. The selector should return a stable reference for unchanged values; selecting a primitive (as above) is the safest pattern.
 
 ## Using Without React
 

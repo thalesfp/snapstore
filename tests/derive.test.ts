@@ -124,3 +124,16 @@ describe("derive", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 });
+
+it("restores derived fields from the current source on reset", () => {
+  const source = new SourceStore({ value: 5, other: "x" }, { autoBatch: false });
+  class Mirror extends DerivedStore {
+    reset() { this.state.reset(); }
+  }
+  const mirror = new Mirror(source);
+  mirror.reset();
+  expect(mirror.getSnapshot().mirrored).toBe(5);
+  source.setOther("y");
+  expect(mirror.getSnapshot().mirrored).toBe(5);
+  mirror.destroy();
+});

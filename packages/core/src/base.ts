@@ -79,7 +79,7 @@ export class SnapStore<T extends object, K extends string = string> {
   private _store: RawStore<T>;
   private _operations = new Map<K, OperationState>();
   private _generations = new Map<K, number>();
-  private _derivedUnsubs: Unsubscribe[] = [];
+  private _derived: { path: string; sync: () => void; unsubscribe: Unsubscribe }[] = [];
 
   private _httpClient: HttpClient | null;
 
@@ -283,7 +283,16 @@ export class SnapStore<T extends object, K extends string = string> {
       count: (path, predicate) => {
         return (store.get(path as any) as any[]).filter(predicate).length;
       },
-      reset: (...paths) => store.reset(...(paths as string[])),
+      reset: (...paths) => store.batch(() => {
+        store.reset(...paths);
+        // A reset restores derived fields from their live source, including
+        // fields nested below a reset parent.
+        for (const { path, sync } of this._derived) {
+          if (!paths.length || paths.some((p: string) => p === path || path.startsWith(p + ".") || p.startsWith(path + "."))) {
+            sync();
+          }
+        }
+      }),
     };
 
     this.api = {
@@ -387,30 +396,20 @@ export class SnapStore<T extends object, K extends string = string> {
     source: Subscribable<S>,
     selector: (state: S) => GetByPath<T, P>,
   ): void {
-    let previousValue: GetByPath<T, P> = selector(source.getSnapshot());
-
-    if (!Object.is(previousValue, this.state.get(localKey))) {
-      this.state.set(localKey, storedValue(previousValue));
-    }
-
-    const unsub = source.subscribe(() => {
-      const nextValue = selector(source.getSnapshot());
-      if (Object.is(nextValue, previousValue)) {
-        return;
+    const sync = () => {
+      const value = selector(source.getSnapshot());
+      if (!Object.is(value, this.state.get(localKey))) {
+        this.state.set(localKey, storedValue(value));
       }
-      previousValue = nextValue;
-      this.state.set(localKey, storedValue(nextValue));
-    });
-
-    this._derivedUnsubs.push(unsub);
+    };
+    sync();
+    this._derived.push({ path: localKey, sync, unsubscribe: source.subscribe(sync) });
   }
 
   /** Tear down subscriptions and cleanup. */
   destroy(): void {
-    for (const unsub of this._derivedUnsubs) {
-      unsub();
-    }
-    this._derivedUnsubs.length = 0;
+    for (const { unsubscribe } of this._derived) unsubscribe();
+    this._derived.length = 0;
     this._store.destroy();
   }
 }
