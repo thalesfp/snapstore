@@ -527,6 +527,26 @@ describe("state.merge", () => {
 });
 
 describe("array paths", () => {
+  it("requires a parent before resizing an optional array and leaves state untouched on failure", () => {
+    const store = createStore<{ items?: number[] }>({}, { autoBatch: false });
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const before = store.getSnapshot();
+    expect(() => store.set("items.length", 2)).toThrow(TypeError);
+    expect(store.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+    store.set("items", [1, 2]);
+    store.set("items.length", 1);
+    expect(store.get("items")?.map(n => n * 2)).toEqual([2]);
+  });
+
+  it("passes missing values to updaters and writes the resulting leaf", () => {
+    const store = createStore<{ user?: { name: string }; items: { id: number }[] }>({ items: [] });
+    store.set("user.name", name => name ?? "Ada");
+    store.set("items.0.id", id => (id ?? 0) + 1);
+    expect(store.get()).toEqual({ user: { name: "Ada" }, items: [{ id: 1 }] });
+  });
+
   it("tracks length when adding elements and invalidates removed indices on resize", () => {
     const store = createStore({ items: [{ id: 1 }] }, { autoBatch: false });
     const length = vi.fn();

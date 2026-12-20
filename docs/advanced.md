@@ -113,7 +113,7 @@ interface State {
 }
 
 type Paths = DotPaths<State>;
-// "user" | "user.name" | "user.tags" | "user.tags.length" | `user.tags.${number}`
+// Includes "user", "user.name", "user.tags", "user.tags.length" and "user.tags.0".
 ```
 
 ### GetByPath

@@ -9,7 +9,7 @@ import type {
   ApiAccessor,
   Subscribable,
   DotPaths,
-  GetByPath,
+  WriteByPath,
 } from "./types.js";
 import { createStore } from "./store.js";
 import { storedValue } from "./structural.js";
@@ -164,7 +164,7 @@ export class SnapStore<T extends object, K extends string = string> {
   protected derive<S extends object, P extends DotPaths<T> & string>(
     localKey: P,
     source: Subscribable<S>,
-    selector: (state: S) => GetByPath<T, P>,
+    selector: (state: S) => WriteByPath<T, P>,
   ): void {
     const sync = () => {
       const value = selector(source.getSnapshot());

@@ -60,6 +60,12 @@ function updateAtPath(
     return { ...obj, [key]: next };
   }
 
+  // A missing parent has no runtime shape. Never turn an optional array into
+  // a plain { length } object or assume that an object field is an array.
+  if (key === "length" && index === segments.length - 1) {
+    throw new TypeError("Initialize the parent before setting its length");
+  }
+
   // Path doesn't exist yet: create an array for a numeric segment, else an object
   const next = updateAtPath(undefined, segments, index + 1, value, resized);
   if (isIndex(key)) {
