@@ -165,14 +165,23 @@ export class SnapStore<T extends object, K extends string = string> {
     source: Subscribable<S>,
     selector: (state: S) => WriteByPath<T, P>,
   ): void {
-    const sync = () => {
+    let previous: WriteByPath<T, P>;
+    const sync = (force: boolean) => {
       const value = selector(source.getSnapshot());
+      // Preserve local edits when an unrelated source field changes. An
+      // explicit reset always restores the selection, even if unchanged.
+      if (!force && Object.is(previous, value)) return;
+      previous = value;
       if (!Object.is(value, this.state.get(localKey))) {
         this.state.set(localKey, storedValue(value));
       }
     };
-    sync();
-    this._derived.push({ path: localKey, sync, unsubscribe: source.subscribe(sync) });
+    sync(true);
+    this._derived.push({
+      path: localKey,
+      sync: () => sync(true),
+      unsubscribe: source.subscribe(() => sync(false)),
+    });
   }
 
   /** Tear down subscriptions and cleanup. */
