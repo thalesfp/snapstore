@@ -1,4 +1,4 @@
-import { createStore, SnapStore } from "@snapstore/core";
+import { createStore, SnapStore, type DotPaths, type GetByPath, type RawStore } from "@snapstore/core";
 
 type State = {
   user?: { name: string; nick?: string };
@@ -46,6 +46,22 @@ deep.set("a.b.c.d.e.f.g.h.i", value + 1);
 
 // Consumers can still implement the 0.11.0 RawStore contract.
 const { get, set, getSnapshot, subscribe, computed, batch, notify, reset, destroy } = createStore({ x: 1 });
-const custom: import("@snapstore/core").RawStore<{ x: number }> = {
+const custom: RawStore<{ x: number }> = {
   get, set, getSnapshot, subscribe, computed, batch, notify, reset, destroy,
 };
+
+// Keep interpolated numeric indices usable. The runtime checks the actual index.
+declare const index: number;
+const dynamicId: number | undefined = store.get(`items.${index}.id`);
+store.set(`items.${index}.id`, 2);
+type Chain = { id: string; parent?: Chain };
+const chain = createStore<Chain>({ id: "a" });
+const ancestor: string | undefined = chain.get("parent.parent.parent.parent.parent.parent.parent.id");
+
+// Pre-existing forwarding helpers accepting DotPaths must still compile.
+function read<T extends object, const P extends DotPaths<T>>(source: RawStore<T>, path: P): GetByPath<T, P> {
+  return source.get(path);
+}
+const forwarded: number | undefined = read(store, "items.0.id");
+// @ts-expect-error A decimal point is a path separator, not part of an index.
+store.set("items.1.5.id", 3);

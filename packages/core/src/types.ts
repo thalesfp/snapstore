@@ -34,29 +34,44 @@ export type Listener = () => void;
 export type Unsubscribe = () => void;
 
 // Canonical decimal array indices. The runtime also enforces the JS array limit.
-type ArrayIndex = "0" | (`${bigint}` & `${1|2|3|4|5|6|7|8|9}${string}`);
-type PathKeys<T> = T extends readonly unknown[]
-  ? "length" | (number extends T["length"] ? ArrayIndex : Exclude<keyof T, keyof any[]> & string)
+type ArrayIndex = "0" | (`${bigint}` & `${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}${string}`);
+type PathKeys<T, Index extends string> = T extends readonly unknown[]
+  ? "length" | (number extends T["length"] ? Index : Exclude<keyof T, keyof any[]> & string)
   : keyof T & string;
 
 type PathValue<T, K extends string, Missing> = T extends unknown
   ? K extends keyof T ? T[K]
-    : T extends readonly (infer Item)[] ? K extends ArrayIndex ? Item | Missing : never
+    : T extends readonly (infer Item)[] ? K extends `${number}` ? Item | Missing : never
     : Missing
   : never;
+
+// Check literal indices after inferring a path. A number interpolated at
+// runtime is checked by the structural writer instead.
+type CheckKey<T, K extends string> = K extends PathKeys<NonNullable<T>, ArrayIndex>
+  ? unknown
+  : `${number}` extends K ? unknown : never;
+type CheckIndices<T, P extends string> = P extends `${infer K}.${infer Rest}`
+  ? CheckKey<T, K> & CheckIndices<PathValue<T, K, never>, Rest>
+  : CheckKey<T, P>;
 
 // Spend the recursion budget only when revisiting a type. Finite paths keep
 // their full depth even if the state also has a recursive branch.
 type Depth = [never, 0, 1, 2, 3, 4, 5, 6, 7];
-export type DotPaths<T, Prefix extends string = "", D extends number = 4, Seen = never> =
+type Paths<T, Prefix extends string, D extends number, Seen, Index extends string> =
   D extends 0 ? never :
   0 extends (1 & T) ? `${Prefix}${string}` :
   T extends Function | Date | RegExp | Map<any, any> | Set<any> ? never :
   T extends object ? {
-    [K in PathKeys<T>]: `${Prefix}${K}` | DotPaths<
-      PathValue<T, K, never>, `${Prefix}${K}.`, T extends Seen ? Depth[D] : D, Seen | T
+    [K in PathKeys<T, Index>]: `${Prefix}${K}` | Paths<
+      PathValue<T, K, never>, `${Prefix}${K}.`, T extends Seen ? Depth[D] : D, Seen | T, Index
     >
-  }[PathKeys<T>] : never;
+  }[PathKeys<T, Index>] : never;
+
+// Expanding canonical index literals on every recursive branch multiplies
+// the union size. The second overload uses a single numeric placeholder and
+// validates the inferred segments, supporting deeper and interpolated reads.
+export type DotPaths<T, Prefix extends string = "", D extends number = 4> = Paths<T, Prefix, D, never, ArrayIndex>;
+type DynamicPaths<T> = Paths<T, "", 8, never, `${number}`>;
 
 type ResolvePath<T, P extends string, Missing> = P extends "" ? T
   : P extends `${infer K}.${infer Rest}` ? ResolvePath<PathValue<T, K, Missing>, Rest, Missing>
@@ -138,6 +153,7 @@ export interface StateAccessor<T extends object> {
    * @example this.state.get("user.name") // string
    */
   get<P extends DotPaths<T>>(path: P): GetByPath<T, P>;
+  get<const P extends DynamicPaths<T>>(path: P & CheckIndices<T, P>): GetByPath<T, P>;
   /**
    * Set a nested value by dot-path. Accepts a direct value or an updater function.
    * @example
@@ -145,6 +161,7 @@ export interface StateAccessor<T extends object> {
    * this.state.set("count", prev => prev + 1)
    */
   set<P extends DotPaths<T>>(path: P, value: PathUpdate<T, P>): void;
+  set<const P extends DynamicPaths<T>>(path: P & CheckIndices<T, P>, value: PathUpdate<T, P>): void;
   /**
    * Group multiple `set()` calls into a single notification.
    * @example
@@ -316,9 +333,11 @@ export interface RawStore<T extends object> extends Subscribable<T> {
   get(): T;
   /** Read a nested value by dot-path. */
   get<P extends DotPaths<T>>(path: P): GetByPath<T, P>;
+  get<const P extends DynamicPaths<T>>(path: P & CheckIndices<T, P>): GetByPath<T, P>;
 
   /** Set a nested value by dot-path. Accepts a direct value or an updater function. */
   set<P extends DotPaths<T>>(path: P, value: PathUpdate<T, P>): void;
+  set<const P extends DynamicPaths<T>>(path: P & CheckIndices<T, P>, value: PathUpdate<T, P>): void;
 
   /** Group multiple `set()` calls into a single notification. */
   batch(fn: () => void): void;

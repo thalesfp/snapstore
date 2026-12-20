@@ -10,7 +10,7 @@ import type {
   DotPaths,
   WriteByPath,
 } from "./types.js";
-import { createStore, type VersionedStore } from "./store.js";
+import { createVersionedStore, type VersionedStore } from "./store.js";
 import { storedValue } from "./structural.js";
 import { Operations } from "./operations.js";
 import { createApi, getHttpClient } from "./http.js";
@@ -31,7 +31,7 @@ export class SnapStore<T extends object, K extends string = string> {
   protected readonly api: ApiAccessor<K, T>;
 
   constructor(initialState: T, options?: StoreOptions) {
-    this._store = createStore(initialState, options);
+    this._store = createVersionedStore(initialState, options);
     this._httpClient = options?.httpClient ?? null;
 
     const store = this._store;
@@ -39,12 +39,8 @@ export class SnapStore<T extends object, K extends string = string> {
     this.api = createApi(store, this._operations, () => this.http);
 
     this.state = {
-      get: ((path?: string): unknown => {
-        if (path === undefined) { return store.get(); }
-        return (store.get as (p: string) => unknown)(path);
-      }) as StateAccessor<T>["get"],
-
-      set: (path, value) => store.set(path, value),
+      get: store.get,
+      set: store.set,
       batch: (fn) => store.batch(fn),
       merge: (updates) => {
         store.batch(() => {

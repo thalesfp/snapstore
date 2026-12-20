@@ -11,9 +11,10 @@ import { SubscriptionTrie } from "./trie.js";
 import { applyUpdate, getAtPath, storedValue } from "./structural.js";
 import { createComputed } from "./computed.js";
 
-// Revision tracking is an implementation detail, not a requirement for
-// consumer-provided RawStore implementations.
-export type VersionedStore<T extends object> = RawStore<T> & { getRevision(): number };
+// Keep revision tracking internal so existing RawStore implementations still work.
+export interface VersionedStore<T extends object> extends RawStore<T> {
+  getRevision(): number;
+}
 
 /**
  * Create a standalone reactive store (no class required).
@@ -23,6 +24,13 @@ export type VersionedStore<T extends object> = RawStore<T> & { getRevision(): nu
  * store.set("count", 1)
  */
 export function createStore<T extends object>(
+  initialState: T,
+  options?: StoreOptions,
+): RawStore<T> {
+  return createVersionedStore(initialState, options);
+}
+
+export function createVersionedStore<T extends object>(
   initialState: T,
   options: StoreOptions = {},
 ): VersionedStore<T> {
