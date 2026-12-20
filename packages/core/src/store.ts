@@ -25,6 +25,7 @@ export function createStore<T extends object>(
   const { autoBatch = true } = options;
 
   let state: T = initialState;
+  let revision = 0;
   const trie = new SubscriptionTrie();
 
   // Batching
@@ -80,6 +81,7 @@ export function createStore<T extends object>(
     // Resizing also changes length or removes subscribed descendants.
     state = applyUpdate(state, path, value, parent => pendingPaths.add(parent));
     if (state !== prev) {
+      revision++;
       pendingPaths.add(path);
       scheduleFlush();
     }
@@ -118,6 +120,7 @@ export function createStore<T extends object>(
   }
 
   function notify(): void {
+    revision++;
     trie.notifyAll();
   }
 
@@ -143,6 +146,7 @@ export function createStore<T extends object>(
     batch,
     subscribe,
     getSnapshot,
+    getRevision: () => revision,
     computed,
     notify,
     destroy,

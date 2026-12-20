@@ -145,6 +145,9 @@ export class SnapStore<T extends object, K extends string = string> {
     return this._store.getSnapshot();
   };
 
+  /** Includes status changes even when the state snapshot is unchanged. */
+  getRevision = (): number => this._store.getRevision();
+
   /** Get the async status of an operation by key. Returns `idle` if never started.
    *  The returned object is frozen and keeps a stable identity until the status
    *  changes, so it is safe to use in `connect()` prop mappings. */

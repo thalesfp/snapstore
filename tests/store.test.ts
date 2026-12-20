@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createStore } from "@snapstore/core";
+import { createStore, shallowEqual } from "@snapstore/core";
 import { SnapStore, setHttpClient } from "@snapstore/core";
 
 describe("Store", () => {
@@ -548,4 +548,10 @@ describe("array paths", () => {
     }
     expect(store.get("xs")).toEqual([1]);
   });
+});
+
+it("compares own keys and values consistently when reusing mapped props", () => {
+  expect(shallowEqual({ a: undefined }, { b: undefined })).toBe(false);
+  expect(shallowEqual({ a: NaN }, { a: NaN })).toBe(true);
+  expect(shallowEqual({ a: -0 }, { a: 0 })).toBe(false);
 });

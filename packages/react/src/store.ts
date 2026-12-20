@@ -1,6 +1,7 @@
 import {
   useSyncExternalStore,
   useCallback,
+  useMemo,
   useRef,
   useState,
   useEffect,
@@ -17,6 +18,10 @@ function getUrlParams(): Record<string, unknown> {
 }
 
 type OwnProps = Record<string, unknown>;
+
+// Allow extra template props, but every injected view prop must be assignable.
+type Compatible<P, M> = string extends keyof M ? unknown : Pick<M, keyof M & keyof P> extends Pick<P, keyof M & keyof P>
+  ? unknown : never;
 
 /** Full connect config with required `fetch` for async data loading on mount. */
 export interface ConnectConfig<S, MappedProps, Own = OwnProps, Params extends Record<string, unknown> = Record<string, unknown>> {
@@ -219,36 +224,30 @@ const idleFetchState: FetchState = { status: asyncStatus("idle"), error: null };
 function useFetchLifecycle<S>(store: S, config: FetchConfig<S>): FetchState {
   const { fetchFn, deps } = config;
 
-  const [asyncState, setAsyncState] = useState<FetchState>(idleFetchState);
-  const fetchGenRef = useRef(0);
+  // The dependency identity changes during render, before effects can reset status.
+  const request = useMemo(() => ({}), deps ?? []);
+  const [result, setResult] = useState<{ request: object; state: FetchState }>();
 
   useEffect(() => {
-    if (!fetchFn) { return; }
+    if (!fetchFn) return;
     let cancelled = false;
-    const gen = ++fetchGenRef.current;
-    setAsyncState({ status: asyncStatus("loading"), error: null });
+    const publish = (state: FetchState) => {
+      if (!cancelled) setResult({ request, state });
+    };
+    publish({ status: asyncStatus("loading"), error: null });
     Promise.resolve()
-      .then(() => {
-        if (cancelled) { return; }
-        return fetchFn(store);
-      })
-      .then(() => {
-        if (gen === fetchGenRef.current) {
-          setAsyncState({ status: asyncStatus("ready"), error: null });
-        }
-      })
-      .catch((e) => {
-        if (gen === fetchGenRef.current) {
-          setAsyncState({
-            status: asyncStatus("error"),
-            error: e instanceof Error ? e.message : "Unknown error",
-          });
-        }
-      });
+      .then(() => { if (!cancelled) return fetchFn(store); })
+      .then(
+        () => publish({ status: asyncStatus("ready"), error: null }),
+        (e) => publish({
+          status: asyncStatus("error"),
+          error: e instanceof Error ? e.message : "Unknown error",
+        }),
+      );
     return () => { cancelled = true; };
-  }, deps ?? []);
+  }, [request]);
 
-  return asyncState;
+  return result?.request === request ? result.state : idleFetchState;
 }
 
 function renderFetchGuard<S>(
@@ -283,35 +282,26 @@ function useLifecycle<S>(
   cleanupFn: ((store: S) => void) | undefined,
   deps?: unknown[],
 ): void {
-  const lifecycleGenRef = useRef(0);
-  const setupRanGenRef = useRef(0);
-  const hasDeps = deps !== undefined;
+  const generation = useRef(0);
   useEffect(() => {
-    if (!setupFn && !cleanupFn) { return; }
-    const gen = ++lifecycleGenRef.current;
-    if (setupFn) {
-      queueMicrotask(() => {
-        if (gen === lifecycleGenRef.current) {
-          setupFn(store);
-          setupRanGenRef.current = gen;
-        }
-      });
-    } else {
-      queueMicrotask(() => {
-        if (gen === lifecycleGenRef.current) {
-          setupRanGenRef.current = gen;
-        }
-      });
-    }
+    if (!setupFn && !cleanupFn) return;
+    const current = ++generation.current;
+    let active = true;
+    let started = false;
+    // Skip StrictMode's probe mount and any real mount torn down in this turn.
+    queueMicrotask(() => {
+      if (!active) return;
+      started = true;
+      setupFn?.(store);
+    });
     return () => {
-      const teardownGen = lifecycleGenRef.current;
-      if (cleanupFn) {
+      active = false;
+      if (started) {
+        cleanupFn?.(store);
+      } else if (!setupFn && cleanupFn) {
+        // Cleanup-only connections still need teardown on immediate unmount.
         queueMicrotask(() => {
-          if (hasDeps || setupFn) {
-            if (setupRanGenRef.current === gen) { cleanupFn(store); }
-          } else {
-            if (teardownGen === lifecycleGenRef.current) { cleanupFn(store); }
-          }
+          if (current === generation.current) cleanupFn(store);
         });
       }
     };
@@ -395,6 +385,36 @@ function bindLifecycle<S>(ownProps: Record<string, unknown>, config: LifecycleCo
   return { deps, fetchFn, setupFn, cleanupFn };
 }
 
+// Read the version from the store itself. React rechecks after subscribing,
+// including writes made by child layout effects before we had a listener.
+function useMappedProps<S extends SnapStore<any, any>, M extends Record<string, unknown>>(
+  store: S | null,
+  map: (store: S) => M,
+  paths?: readonly string[],
+): M | null {
+  const subscribe = useCallback((notify: () => void) => {
+    if (!store) return () => {};
+    if (!paths) return store.subscribe(notify);
+    const unsubs = paths.map(path => store.subscribe(path, notify));
+    return () => unsubs.forEach(unsub => unsub());
+  }, [store, paths]);
+
+  const read = useMemo(() => {
+    let cached: { revision: number; props: M } | undefined;
+    return () => {
+      if (!store) return null;
+      const revision = store.getRevision();
+      if (cached?.revision === revision) return cached.props;
+      const next = map(store);
+      const props = cached && shallowEqual(cached.props, next) ? cached.props : next;
+      cached = { revision, props };
+      return props;
+    };
+  }, [store, map]);
+
+  return useSyncExternalStore(subscribe, read, read);
+}
+
 export class ReactSnapStore<T extends object, K extends string = string> extends SnapStore<T, K> {
   constructor(initialState: T, options?: StoreOptions) {
     super(initialState, options);
@@ -403,40 +423,40 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
   /** Wire a component to the store, injecting props derived from state via `mapToProps`. */
   connect<P extends object, MappedProps extends Record<string, unknown>>(
     Component: React.ComponentType<P>,
-    mapToProps: (store: this) => MappedProps,
+    mapToProps: ((store: this) => MappedProps) & Compatible<P, MappedProps>,
   ): React.FC<Omit<P, keyof MappedProps>>;
   /** Wire a component to the store with async data fetching, loading, and error handling. */
-  connect<P extends object, MappedProps extends Record<string, unknown>>(
+  connect<P extends object, MappedProps extends Record<string, unknown>, Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: ConnectConfig<this, MappedProps, Omit<P, keyof MappedProps | "status" | "error">>,
+    config: ConnectConfig<this, MappedProps, Omit<P, keyof MappedProps | "status" | "error">, Params> & Compatible<P, MappedProps>,
   ): React.FC<Omit<P, keyof MappedProps | "status" | "error">>;
   /** Wire a component to the store with props mapping and optional cleanup. */
-  connect<P extends object, MappedProps extends Record<string, unknown>>(
+  connect<P extends object, MappedProps extends Record<string, unknown>, Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: ConnectPropsConfig<this, MappedProps, Omit<P, keyof MappedProps>>,
+    config: ConnectPropsConfig<this, MappedProps, Omit<P, keyof MappedProps>, Params> & Compatible<P, MappedProps>,
   ): React.FC<Omit<P, keyof MappedProps>>;
   /** Wire a component with array-based `select` shorthand plus async `fetch`. Top-level keys only. */
-  connect<P extends object, Keys extends readonly (keyof T & string)[]>(
+  connect<P extends object, Keys extends readonly (keyof T & string)[], Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: SelectArrayFetchConnectConfig<T, this, Keys, Omit<P, Keys[number] | "status" | "error">>,
+    config: SelectArrayFetchConnectConfig<T, this, Keys, Omit<P, Keys[number] | "status" | "error">, Params> & Compatible<P, Pick<T, Keys[number]>>,
   ): React.FC<Omit<P, Keys[number] | "status" | "error">>;
   /** Wire a component with array-based `select` shorthand. Top-level keys only.
    *  @example store.connect(View, { select: ["user", "todos"] }) */
-  connect<P extends object, Keys extends readonly (keyof T & string)[]>(
+  connect<P extends object, Keys extends readonly (keyof T & string)[], Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: SelectArrayConnectConfig<T, this, Keys, Omit<P, Keys[number]>>,
+    config: SelectArrayConnectConfig<T, this, Keys, Omit<P, Keys[number]>, Params> & Compatible<P, Pick<T, Keys[number]>>,
   ): React.FC<Omit<P, Keys[number]>>;
   /** Wire a component with granular `select` subscriptions plus async `fetch` for mount-time init. */
-  connect<P extends object, MappedProps extends Record<string, unknown>>(
+  connect<P extends object, MappedProps extends Record<string, unknown>, Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: SelectFetchConnectConfig<T, this, MappedProps, Omit<P, keyof MappedProps | "status" | "error">>,
+    config: SelectFetchConnectConfig<T, this, MappedProps, Omit<P, keyof MappedProps | "status" | "error">, Params> & Compatible<P, MappedProps>,
   ): React.FC<Omit<P, keyof MappedProps | "status" | "error">>;
   /** Wire a component to the store with granular path-based subscriptions via `select`.
    *  Paths are captured once at connect-time — select must use a stable set of paths.
    *  For conditional/dynamic path selection, use the `mapToProps` overload instead. */
-  connect<P extends object, MappedProps extends Record<string, unknown>>(
+  connect<P extends object, MappedProps extends Record<string, unknown>, Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: SelectConnectConfig<T, this, MappedProps, Omit<P, keyof MappedProps>>,
+    config: SelectConnectConfig<T, this, MappedProps, Omit<P, keyof MappedProps>, Params> & Compatible<P, MappedProps>,
   ): React.FC<Omit<P, keyof MappedProps>>;
   connect<P extends object, MappedProps extends Record<string, unknown>>(
     Component: React.ComponentType<P>,
@@ -449,69 +469,39 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
   ): React.FC<Omit<P, keyof MappedProps>> {
     const store = this;
 
-    if (typeof configOrMapper === "object" && "select" in configOrMapper) {
-      if (Array.isArray(configOrMapper.select)) {
-        const keys = configOrMapper.select;
-        const normalized = {
-          ...configOrMapper,
-          select: (pick: PickFn<T>) => {
-            const result: Record<string, unknown> = {};
-            for (const key of keys) {
-              result[key] = pick(key as DotPaths<T>);
-            }
-            return result;
-          },
-        };
-        return this._connectWithSelect<P, MappedProps>(
-          Component,
-          normalized as SelectConnectConfig<T, typeof store, MappedProps, Omit<P, keyof MappedProps>>,
-        );
-      }
+    const config = typeof configOrMapper === "function" ? null : configOrMapper;
+    let mapToProps: (store: this) => MappedProps;
+    let paths: string[] | undefined;
 
-      return this._connectWithSelect<P, MappedProps>(
-        Component,
-        configOrMapper as SelectConnectConfig<T, typeof store, MappedProps, Omit<P, keyof MappedProps>>,
-      );
+    if (typeof configOrMapper === "function") {
+      mapToProps = configOrMapper;
+    } else if ("select" in configOrMapper) {
+      const select = configOrMapper.select;
+      const pick: PickFn<T> = path => store.state.get(path);
+      if (typeof select === "function") {
+        const tracked = new Set<string>();
+        select(path => {
+          tracked.add(path);
+          return pick(path);
+        });
+        paths = [...tracked];
+        mapToProps = () => select(pick);
+      } else {
+        const keys = [...new Set(select)];
+        paths = keys;
+        mapToProps = () => Object.fromEntries(
+          keys.map(key => [key, store.getSnapshot()[key]]),
+        ) as MappedProps;
+      }
+    } else {
+      mapToProps = configOrMapper.props;
     }
 
-    const config = typeof configOrMapper === "function"
-      ? null
-      : configOrMapper as ConnectConfig<this, MappedProps>;
-    const mapToProps = config ? config.props : configOrMapper as (store: this) => MappedProps;
-    const lcConfig = config
-      ? buildLifecycleConfig(config as ConnectLifecycleInput<typeof store>)
-      : { getParams: getUrlParams } as LifecycleConfig<typeof store>;
-
+    const lcConfig = buildLifecycleConfig((config ?? {}) as ConnectLifecycleInput<typeof store>);
     const Connected = forwardRef<unknown, Omit<P, keyof MappedProps>>(function Connected(ownProps, ref) {
-      const cachedRef = useRef<{ revision: number; props: MappedProps } | null>(null);
-      const revisionRef = useRef(0);
-
       useUrlParams(lcConfig.urlParamsSource);
       const { deps, fetchFn, setupFn, cleanupFn } = bindLifecycle(ownProps as OwnProps, lcConfig);
-
-      const subscribe = useCallback(
-        (cb: () => void) => store.subscribe(() => {
-          revisionRef.current++;
-          cb();
-        }),
-        [store],
-      );
-
-      const getSnapshot = useCallback(() => {
-        const currentRevision = revisionRef.current;
-        if (cachedRef.current && cachedRef.current.revision === currentRevision) {
-          return cachedRef.current.props;
-        }
-        const next = mapToProps(store);
-        if (cachedRef.current && shallowEqual(cachedRef.current.props, next)) {
-          cachedRef.current = { revision: currentRevision, props: cachedRef.current.props };
-          return cachedRef.current.props;
-        }
-        cachedRef.current = { revision: currentRevision, props: next };
-        return next;
-      }, [store]);
-
-      const mappedProps = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+      const mappedProps = useMappedProps(store, mapToProps, paths)!;
 
       useLifecycle(store, setupFn, cleanupFn, deps);
 
@@ -532,99 +522,7 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
         ref,
       } as unknown as P);
 
-      return wrapWithTemplate(inner, config?.template, mappedProps);
-    });
-
-    Connected.displayName = `Connect(${Component.displayName || Component.name || "Component"})`;
-    return Connected as unknown as React.FC<Omit<P, keyof MappedProps>>;
-  }
-
-  private _connectWithSelect<P extends object, MappedProps extends Record<string, unknown>>(
-    Component: React.ComponentType<P>,
-    config: SelectConnectConfig<T, this, MappedProps, Omit<P, keyof MappedProps>>,
-  ): React.FC<Omit<P, keyof MappedProps>> {
-    const store = this;
-    const selectFn = config.select;
-    const lcConfig = buildLifecycleConfig(config as ConnectLifecycleInput<typeof store>);
-
-    const resolvePathValue = (path: string): any => {
-      const segments = path.split(".");
-      let val: any = store.getSnapshot();
-      for (const seg of segments) {
-        if (val == null) { return undefined; }
-        val = val[seg];
-      }
-      return val;
-    };
-
-    const trackedPaths: string[] = [];
-    const trackingPick: PickFn<T> = ((path: string) => {
-      trackedPaths.push(path);
-      return resolvePathValue(path);
-    }) as PickFn<T>;
-    selectFn(trackingPick);
-    const paths = [...trackedPaths];
-
-    const readPick: PickFn<T> = ((path: string) => {
-      return resolvePathValue(path);
-    }) as PickFn<T>;
-
-    const Connected = forwardRef<unknown, Omit<P, keyof MappedProps>>(function Connected(ownProps, ref) {
-      const cachedRef = useRef<{ revision: number; props: MappedProps } | null>(null);
-      const revisionRef = useRef(0);
-
-      useUrlParams(lcConfig.urlParamsSource);
-      const { deps, fetchFn, setupFn, cleanupFn } = bindLifecycle(ownProps as OwnProps, lcConfig);
-
-      const subscribe = useCallback(
-        (cb: () => void) => {
-          const unsubs = paths.map((p) =>
-            store.subscribe(p, () => {
-              revisionRef.current++;
-              cb();
-            }),
-          );
-          return () => unsubs.forEach((u) => u());
-        },
-        [store],
-      );
-
-      const getSnapshot = useCallback(() => {
-        const currentRevision = revisionRef.current;
-        if (cachedRef.current && cachedRef.current.revision === currentRevision) {
-          return cachedRef.current.props;
-        }
-        const next = selectFn(readPick);
-        if (cachedRef.current && shallowEqual(cachedRef.current.props, next)) {
-          cachedRef.current = { revision: currentRevision, props: cachedRef.current.props };
-          return cachedRef.current.props;
-        }
-        cachedRef.current = { revision: currentRevision, props: next };
-        return next;
-      }, [store]);
-
-      const mappedProps = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-
-      useLifecycle(store, setupFn, cleanupFn, deps);
-
-      const fetchConfig: FetchConfig<typeof store> = {
-        fetchFn, deps,
-        loadingComponent: lcConfig.loadingComponent,
-        errorComponent: lcConfig.errorComponent,
-      };
-      const asyncState = useFetchLifecycle(store, fetchConfig);
-
-      const guard = renderFetchGuard(asyncState, fetchConfig);
-      if (guard) { return guard; }
-
-      const inner = createElement(Component, {
-        ...ownProps,
-        ...mappedProps,
-        ...(lcConfig.fetchFn ? asyncState : {}),
-        ref,
-      } as unknown as P);
-
-      return wrapWithTemplate(inner, config.template, mappedProps);
+      return wrapWithTemplate(inner, config?.template as React.ComponentType<any> | undefined, mappedProps);
     });
 
     Connected.displayName = `Connect(${Component.displayName || Component.name || "Component"})`;
@@ -636,18 +534,20 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
     S extends ReactSnapStore<any, any>,
     P extends object,
     MappedProps extends Record<string, unknown>,
+    Params extends OwnProps = OwnProps,
   >(
     Component: React.ComponentType<P>,
-    config: ScopedFetchConfig<S, MappedProps, Omit<P, keyof MappedProps | "status" | "error">>,
+    config: ScopedFetchConfig<S, MappedProps, Omit<P, keyof MappedProps | "status" | "error">, Params> & Compatible<P, MappedProps>,
   ): React.FC<Omit<P, keyof MappedProps | "status" | "error">>;
   /** Create a component-scoped store with props mapping only (no fetch). */
   static scoped<
     S extends ReactSnapStore<any, any>,
     P extends object,
     MappedProps extends Record<string, unknown>,
+    Params extends OwnProps = OwnProps,
   >(
     Component: React.ComponentType<P>,
-    config: ScopedConfig<S, MappedProps, Omit<P, keyof MappedProps>>,
+    config: ScopedConfig<S, MappedProps, Omit<P, keyof MappedProps>, Params> & Compatible<P, MappedProps>,
   ): React.FC<Omit<P, keyof MappedProps>>;
   static scoped<
     S extends ReactSnapStore<any, any>,
@@ -663,65 +563,20 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
       const [store, setStore] = useState<S | null>(null);
       useUrlParams(lcConfig.urlParamsSource);
 
-      // Create store in effect so StrictMode properly pairs creation with cleanup.
-      // Render-time creation (useRef lazy init) leaks stores whose constructor has
-      // side effects (e.g. derive subscriptions) because discarded StrictMode
-      // renders never run effect cleanup.
+      const bound = bindLifecycle(ownProps as OwnProps, lcConfig);
+      const deps = [...(bound.deps ?? []), store];
+      const mappedProps = useMappedProps(store, config.props);
+      useLifecycle(store as S, store ? bound.setupFn : undefined, store ? bound.cleanupFn : undefined, deps);
+
+      // Register destruction after lifecycle cleanup. Creating in an effect
+      // pairs every instance with destruction even during StrictMode probes.
       useEffect(() => {
         const newStore = config.factory();
         setStore(newStore);
-        return () => { newStore.destroy(); };
+        return () => newStore.destroy();
       }, []);
 
-      const cachedRef = useRef<{ revision: number; props: MappedProps } | null>(null);
-      const revisionRef = useRef(0);
-
-      const own = ownProps as OwnProps;
-      const params = lcConfig.getParams();
-      const baseDeps = lcConfig.depsFn ? lcConfig.depsFn(own, params) : undefined;
-      // Include store in deps so lifecycle hooks re-fire when store becomes available
-      const deps = baseDeps !== undefined ? [...baseDeps, store] : [store];
-
-      const fetchFn = store && lcConfig.fetchFn
-        ? (s: S) => lcConfig.fetchFn!(s, own, params)
-        : undefined;
-      const setupFn = store && lcConfig.setupFn
-        ? (s: S) => lcConfig.setupFn!(s, own, params)
-        : undefined;
-      const cleanupFn = store && lcConfig.cleanupFn
-        ? (s: S) => lcConfig.cleanupFn!(s, own)
-        : undefined;
-
-      const subscribe = useCallback(
-        (cb: () => void) => {
-          if (!store) return () => {};
-          return store.subscribe(() => {
-            revisionRef.current++;
-            cb();
-          });
-        },
-        [store],
-      );
-
-      const getSnapshot = useCallback(() => {
-        if (!store) return null as unknown as MappedProps;
-        const currentRevision = revisionRef.current;
-        if (cachedRef.current && cachedRef.current.revision === currentRevision) {
-          return cachedRef.current.props;
-        }
-        const next = config.props(store);
-        if (cachedRef.current && shallowEqual(cachedRef.current.props, next)) {
-          cachedRef.current = { revision: currentRevision, props: cachedRef.current.props };
-          return cachedRef.current.props;
-        }
-        cachedRef.current = { revision: currentRevision, props: next };
-        return next;
-      }, [store]);
-
-      const mappedProps = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-
-      useLifecycle(store as S, setupFn, cleanupFn, deps);
-
+      const fetchFn = store ? bound.fetchFn : undefined;
       const fetchConfig: FetchConfig<S> = {
         fetchFn, deps,
         loadingComponent: lcConfig.loadingComponent,
@@ -729,7 +584,7 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
       };
       const asyncState = useFetchLifecycle(store as S, fetchConfig);
 
-      if (!store) {
+      if (!store || !mappedProps) {
         return lcConfig.loadingComponent ? createElement(lcConfig.loadingComponent) : null;
       }
 
