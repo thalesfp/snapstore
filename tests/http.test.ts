@@ -86,6 +86,15 @@ describe("setDefaultHeaders", () => {
     expect(init.headers["X-Custom"]).toBe("keep");
   });
 
+  it("allows case-insensitive overrides, including the JSON content type", async () => {
+    setDefaultHeaders({ "X-Flavor": "lime" });
+    const store = new TestStore({ data: "" });
+    await store.doPost("/api", {}, { "x-flavor": "vanilla", "content-type": "application/custom" });
+    const headers = new Headers(mockFetch.mock.calls[0][1].headers);
+    expect(headers.get("x-flavor")).toBe("vanilla");
+    expect(headers.get("content-type")).toBe("application/custom");
+  });
+
   it("clearing default headers removes them", async () => {
     setDefaultHeaders({ Authorization: "Bearer tok" });
     setDefaultHeaders({});
@@ -742,4 +751,105 @@ describe("take-latest guards state mutations", () => {
     await first;
     expect(onErrorFirst).toHaveBeenCalledWith(expect.objectContaining({ message: "network error" }));
   });
+});
+
+describe("request and notification failures", () => {
+  it.each(["loading", "ready"])("keeps the request outcome when a %s listener throws", async phase => {
+    const { request, client } = createMockClient();
+    request.mockResolvedValue(7);
+    const store = new OpenStore({ value: 0 }, { httpClient: client });
+    let previous = store.getStatus("read");
+    store.subscribe(() => {
+      const status = store.getStatus("read");
+      if (previous === status) return;
+      previous = status;
+      if (status.status.value === phase) throw Error("observer failed");
+    });
+    await expect(store.api.get({ key: "read", url: "/n", target: "value" })).rejects.toThrow("observer failed");
+    expect(store.getStatus("read").status.isReady).toBe(true);
+    expect(store.getSnapshot().value).toBe(7);
+  });
+
+  it("preserves a transport error alongside subscriber failures", async () => {
+    const { request, client } = createMockClient();
+    request.mockRejectedValue(Error("offline"));
+    const store = new OpenStore({ value: 0 }, { httpClient: client });
+    store.subscribe(() => { throw Error("observer failed"); });
+    await expect(store.api.get({ key: "read", url: "/n", target: "value" })).rejects.toThrow(AggregateError);
+    expect(store.getStatus("read").error).toBe("offline");
+  });
+
+  it("propagates a primitive thrown by onError even with fallback", async () => {
+    const { request, client } = createMockClient();
+    request.mockRejectedValue(Error("offline"));
+    const store = new OpenStore({ value: 1 }, { httpClient: client });
+    await expect(store.api.get({
+      url: "/n", target: "value", fallback: 0, onError: () => { throw "handler failure"; },
+    })).rejects.toBe("handler failure");
+    expect(store.getSnapshot().value).toBe(0);
+  });
+
+  it("skips late optional callbacks after a required batch request fails", async () => {
+    const { request, client } = createMockClient();
+    const onError = vi.fn();
+    let fail!: (e: Error) => void;
+    request.mockRejectedValueOnce(Error("required")).mockReturnValueOnce(
+      new Promise((_, reject) => { fail = reject; }),
+    );
+    const store = new OpenStore({ value: 1 }, { httpClient: client });
+    await expect(store.api.all({ requests: [
+      { url: "/required", target: "value" },
+      { url: "/optional", target: "value", onError },
+    ] })).rejects.toThrow("required");
+    fail(Error("late"));
+    await Promise.resolve();
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("lets custom fetch callbacks guard side effects against late completions", async () => {
+    const store = new OpenStore({ value: 0 });
+    const run = (task: Promise<number>) => store.api.fetch({
+      key: "read",
+      fn: async isStale => {
+        const value = await task;
+        if (!isStale()) store.state.set("value", value);
+      },
+    });
+    let finish!: (n: number) => void;
+    const first = run(new Promise(resolve => { finish = resolve; }));
+    await run(Promise.resolve(2));
+    finish(1);
+    await first;
+    expect(store.getSnapshot().value).toBe(2);
+  });
+
+  it("merges header names case-insensitively for custom clients", async () => {
+    const { request, client } = createMockClient();
+    const store = new OpenStore({ value: 1 }, { httpClient: client });
+    setDefaultHeaders({ "X-Flavor": "lime" });
+    try {
+      await store.api.get({ url: "/n", headers: { "x-flavor": "vanilla" } });
+      expect(request.mock.calls[0][1].headers).toEqual({ "x-flavor": "vanilla" });
+    } finally {
+      setDefaultHeaders({});
+    }
+  });
+});
+
+it.each([true, false])("keeps target data on a subscriber error with autoBatch=%s", async autoBatch => {
+  const { request, client } = createMockClient();
+  request.mockResolvedValue(7);
+  const store = new OpenStore({ value: 0 }, { httpClient: client, autoBatch });
+  const onError = vi.fn();
+  store.subscribe("value", () => {
+    if (store.getSnapshot().value && store.getStatus("read").status.isLoading) {
+      throw Error("subscriber failed");
+    }
+  });
+  await expect(store.api.get({
+    key: "read", url: "/n", target: "value", fallback: -1, onError,
+  })).rejects.toThrow("subscriber failed");
+  expect(store.getStatus("read").status.isReady).toBe(true);
+  expect(store.getSnapshot().value).toBe(7);
+  expect(onError).not.toHaveBeenCalled();
 });

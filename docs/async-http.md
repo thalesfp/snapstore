@@ -37,9 +37,9 @@ class UserStore extends SnapStore<{ user: User | null }, "loadUser" | "count"> {
   }
 
   loadUser(id: string) {
-    return this.api.fetch({ key: "loadUser", fn: async () => {
+    return this.api.fetch({ key: "loadUser", fn: async (isStale) => {
       const user = await this.http.request<User>(`/api/users/${id}`);
-      this.state.set("user", user);
+      if (!isStale()) this.state.set("user", user);
     }});
   }
 
@@ -52,7 +52,9 @@ class UserStore extends SnapStore<{ user: User | null }, "loadUser" | "count"> {
 }
 ```
 
-When a call is superseded by a newer one with the same key (see take-latest below), `api.fetch` resolves with `undefined`, which is why the example above guards the result.
+When a newer call supersedes one with the same key, `api.fetch` resolves the older call with `undefined`. Use a GET target for automatic state writes. For custom work, return the payload and check the result before committing it, or check `isStale()` immediately before each side effect. The store cannot undo writes made by your callback.
+
+An exception in a status subscriber does not turn a successful operation into a failed one. The promise reports the subscriber exception after publishing the final status. If the operation and its subscribers both fail, the promise rejects with an `AggregateError`.
 
 ## HTTP Methods
 

@@ -256,8 +256,8 @@ export interface ApiAccessor<K extends string, T extends object = object> {
    * (take-latest), the stale call resolves with `undefined`.
    * @example const data = await this.api.fetch({ key: "todos", fn: async () => fetchItems() })
    */
-  fetch<R = void>(params: { key: K; fn: () => Promise<R> }): Promise<R | undefined>;
-  fetch<R = void>(params: { fn: () => Promise<R> }): Promise<R>;
+  fetch<R = void>(params: { key: K; fn: (isStale: () => boolean) => Promise<R> }): Promise<R | undefined>;
+  fetch<R = void>(params: { fn: (isStale: () => boolean) => Promise<R> }): Promise<R>;
   /**
    * Run multiple requests in parallel under a single tracked operation.
    * Each request stores its result at the specified `target` path.
