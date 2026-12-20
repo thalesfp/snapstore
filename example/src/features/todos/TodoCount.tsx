@@ -3,7 +3,7 @@ import { todoStore } from "../../stores";
 import type { Todo } from "../../stores";
 import type { TodoState } from "./TodoStore";
 
-function TodoCountInner({ todos }: { todos: Todo[] }) {
+export function TodoCountInner({ todos }: { todos: Todo[] }) {
   const remaining = todos.filter((t) => !t.completed).length;
   return (
     <span className="todo-count">

@@ -4,7 +4,7 @@ import type { OperationState } from "@snapstore/react";
 import { todoStore } from "../../stores";
 import type { Todo } from "../../stores";
 
-function TodoItemInner({ todo, editState }: { todo: Todo; editState: OperationState }) {
+export function TodoItemInner({ todo, editState }: { todo: Todo; editState: OperationState }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(todo.text);
   const skipBlurRef = useRef(false);

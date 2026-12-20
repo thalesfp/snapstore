@@ -1,9 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-vi.mock("../../stores", () => ({
-  todoStore: { connect: (c: any) => c },
-}));
+import type { Todo } from "../../shared/types";
 
 vi.mock("./TodoItem", () => ({
   TodoItem: ({ todo }: { todo: { id: string; text: string } }) => (
@@ -11,9 +9,7 @@ vi.mock("./TodoItem", () => ({
   ),
 }));
 
-import { TodoList } from "./TodoList";
-
-const C = TodoList as any;
+import { TodoListInner as C } from "./TodoList";
 
 describe("TodoList", () => {
   it("shows empty message when there are no todos", () => {
@@ -22,9 +18,9 @@ describe("TodoList", () => {
   });
 
   it("renders each todo", () => {
-    const todos = [
+    const todos: Todo[] = [
       { id: "1", text: "First", completed: false },
-      { id: "2", text: "Second", completed: true },
+      { id: "2", text: "Second", completed: true, completedAt: "2024-12-01T10:00:00Z" },
     ];
     render(<C todos={todos} filter="all" />);
     expect(screen.getByText("First")).toBeTruthy();
@@ -32,15 +28,15 @@ describe("TodoList", () => {
   });
 
   it("renders a ul element for non-empty list", () => {
-    const todos = [{ id: "1", text: "Task", completed: false }];
+    const todos: Todo[] = [{ id: "1", text: "Task", completed: false }];
     const { container } = render(<C todos={todos} filter="all" />);
     expect(container.querySelector("ul.todo-list")).toBeTruthy();
   });
 
   it("filters to active todos only", () => {
-    const todos = [
+    const todos: Todo[] = [
       { id: "1", text: "Active", completed: false },
-      { id: "2", text: "Done", completed: true },
+      { id: "2", text: "Done", completed: true, completedAt: "2024-12-01T10:00:00Z" },
     ];
     render(<C todos={todos} filter="active" />);
     expect(screen.getByText("Active")).toBeTruthy();
@@ -48,9 +44,9 @@ describe("TodoList", () => {
   });
 
   it("filters to completed todos only", () => {
-    const todos = [
+    const todos: Todo[] = [
       { id: "1", text: "Active", completed: false },
-      { id: "2", text: "Done", completed: true },
+      { id: "2", text: "Done", completed: true, completedAt: "2024-12-01T10:00:00Z" },
     ];
     render(<C todos={todos} filter="completed" />);
     expect(screen.getByText("Done")).toBeTruthy();

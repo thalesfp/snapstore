@@ -5,19 +5,18 @@ import { MemoryRouter } from "react-router";
 
 vi.mock("../../stores", () => ({
   todoStore: {
-    connect: (c: any) => c,
+    connect: <T,>(component: T) => component,
     toggleTodo: vi.fn().mockResolvedValue(undefined),
     editTodo: vi.fn().mockResolvedValue(undefined),
     removeTodo: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
-import { TodoItem } from "./TodoItem";
+import { TodoItemInner as C } from "./TodoItem";
 import { todoStore } from "../../stores";
 import { asyncStatus } from "@snapstore/react";
 
-const C = TodoItem as any;
-const todo = { id: "1", text: "Test todo", completed: false };
+const todo = { id: "1", text: "Test todo", completed: false } as const;
 const idle = { status: asyncStatus("idle"), error: null };
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <MemoryRouter>{children}</MemoryRouter>
@@ -35,7 +34,7 @@ describe("TodoItem", () => {
 
   it("applies completed class when todo is completed", () => {
     const { container } = render(
-      <C todo={{ ...todo, completed: true }} editState={idle} />,
+      <C todo={{ ...todo, completed: true, completedAt: "2024-12-01T10:00:00Z" }} editState={idle} />,
       { wrapper },
     );
     expect(container.querySelector("li")!.className).toContain("completed");
@@ -51,7 +50,7 @@ describe("TodoItem", () => {
 
   it("checks the checkbox when completed", () => {
     const { container } = render(
-      <C todo={{ ...todo, completed: true }} editState={idle} />,
+      <C todo={{ ...todo, completed: true, completedAt: "2024-12-01T10:00:00Z" }} editState={idle} />,
       { wrapper },
     );
     const checkbox = container.querySelector('input[type="checkbox"]') as HTMLInputElement;

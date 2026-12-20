@@ -4,16 +4,14 @@ import userEvent from "@testing-library/user-event";
 
 vi.mock("../../stores", () => ({
   todoStore: {
-    connect: (c: any) => c,
+    connect: <T,>(component: T) => component,
     setFilter: vi.fn(),
     clearCompleted: vi.fn(),
   },
 }));
 
-import { FilterBar } from "./FilterBar";
+import { FilterBarInner as C } from "./FilterBar";
 import { todoStore } from "../../stores";
-
-const C = FilterBar as any;
 
 describe("FilterBar", () => {
   beforeEach(() => {

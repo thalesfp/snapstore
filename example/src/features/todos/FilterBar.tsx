@@ -4,7 +4,7 @@ import type { Filter } from "../../stores";
 import { FILTER_VALUES } from "../../shared/types";
 import type { TodoState } from "./TodoStore";
 
-function FilterBarInner({ filter }: { filter: Filter }) {
+export function FilterBarInner({ filter }: { filter: Filter }) {
   return (
     <div className="filter-bar">
       <div className="filter-buttons">

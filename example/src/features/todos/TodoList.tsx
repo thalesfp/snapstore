@@ -4,7 +4,7 @@ import type { Todo, Filter } from "../../stores";
 import type { TodoState } from "./TodoStore";
 import { TodoItem } from "./TodoItem";
 
-function TodoListInner({ todos, filter }: { todos: Todo[]; filter: Filter }) {
+export function TodoListInner({ todos, filter }: { todos: Todo[]; filter: Filter }) {
   const visible =
     filter === "all"
       ? todos
