@@ -22,3 +22,8 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm test
+      - name: Check individual release recipes without publishing
+        run: |
+          for package in core url react form; do
+            make -n "publish-$package" | grep -Fx "cd packages/$package && npm publish"
+          done
