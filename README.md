@@ -604,7 +604,7 @@ const TodoDetail = SnapStore.scoped(TodoDetailView, {
 
 ## Forms
 
-`SnapFormStore<V, K>` extends the React store with Zod validation, DOM binding, and a submit lifecycle. Import from `@snapstore/form`; requires `zod >= 4`.
+`SnapFormStore<V, K, Output = V>` extends the React store with Zod validation, DOM binding, and a submit lifecycle. Import from `@snapstore/form`; requires `zod >= 4`.
 
 ```ts
 import { SnapFormStore } from "@snapstore/form";
@@ -689,7 +689,7 @@ Two practices worth copying from this example:
 | `clear()` | Empty every field to a type-appropriate zero value |
 | `setInitialValues(values)` | Replace initial values (e.g. after loading from an API) |
 | `isDirty` / `isFieldDirty(field)` | Dirty tracking with Date and array-aware equality |
-| `errors` / `isValid` | Per-field error arrays and overall validity |
+| `errors` / `formErrors` / `isValid` | Field errors, form-wide messages and overall validity |
 
 ## URL Parameters
 

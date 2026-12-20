@@ -22,6 +22,7 @@ export interface FormState<V extends Record<string, unknown>> {
   values: V;
   initial: V;
   errors: FormErrors<V>;
+  formErrors: string[];
   submitStatus: OperationState;
 }
 
@@ -77,15 +78,19 @@ export function getBaseSchemaType(schema: unknown): string | null {
 export class SnapFormStore<
   V extends Record<string, unknown>,
   K extends string = string,
+  Output = V,
 > extends ReactSnapStore<FormState<V>, K> {
-  private schema: z.ZodTypeAny;
+  private schema: z.ZodType<Output, V>;
+  private submitKey?: K;
+  private stopSubmitSync?: () => void;
+  private selectedFiles = new WeakSet<HTMLInputElement>();
   private objectSchema: z.ZodObject<any> | null;
   private formConfig: FormConfig;
   private _refs: Map<string, FormElement> = new Map();
   private _radioRefs: Map<string, Set<FormElement>> = new Map();
 
   constructor(
-    schema: z.ZodTypeAny,
+    schema: z.ZodType<Output, V>,
     initialValues: V,
     config?: Partial<FormConfig>,
   ) {
@@ -93,6 +98,7 @@ export class SnapFormStore<
       values: { ...initialValues },
       initial: { ...initialValues },
       errors: {} as FormErrors<V>,
+      formErrors: [],
       submitStatus: { status: asyncStatus("idle"), error: null },
     });
     this.schema = schema;
@@ -112,6 +118,11 @@ export class SnapFormStore<
     return this.state.get("errors");
   }
 
+  /** Schema issues without a field path, e.g. cross-field refinements. */
+  get formErrors(): string[] {
+    return this.state.get("formErrors");
+  }
+
   /** `true` if any field value differs from its initial value. */
   get isDirty(): boolean {
     const values = this.state.get("values");
@@ -127,7 +138,7 @@ export class SnapFormStore<
   /** `true` if there are no validation errors. */
   get isValid(): boolean {
     const errors = this.state.get("errors");
-    return Object.keys(errors).length === 0;
+    return Object.keys(errors).length === 0 && this.formErrors.length === 0;
   }
 
   /**
@@ -153,6 +164,8 @@ export class SnapFormStore<
             let set = this._radioRefs.get(field);
             if (!set) { set = new Set(); this._radioRefs.set(field, set); }
             set.add(el);
+            // Only named radios have native mutual exclusion.
+            if (el.name === field) (el as HTMLInputElement).checked = value != null && el.value === String(value);
           } else {
             this._refs.set(field, el);
             if (value instanceof Date || Array.isArray(value)) {
@@ -183,6 +196,8 @@ export class SnapFormStore<
         this.handleBlur(field);
       },
       onChange: () => {
+        const el = this._refs.get(field);
+        if (el && el instanceof HTMLInputElement && el.type === "file") this.selectedFiles.add(el);
         this.syncRefToState(field);
         this.handleChange(field);
       },
@@ -192,23 +207,20 @@ export class SnapFormStore<
   /** Read all current values, including any pending DOM input not yet synced to state. */
   getValues(): V {
     const stateValues = this.state.get("values");
-    const merged = { ...stateValues };
-    for (const [field, el] of this._refs) {
-      (merged as any)[field] = this.coerceRefValue(field, el);
-    }
-    for (const [field] of this._radioRefs) {
-      (merged as any)[field] = this.coerceRadioValue(field);
+    const merged: Record<string, unknown> = { ...stateValues };
+    for (const field of this.registeredFields()) {
+      merged[field] = this.getValue(field);
     }
     return merged as V;
   }
 
   /** Read a single field's current value, including any pending DOM input. */
-  getValue(field: keyof V & string): V[typeof field] {
+  getValue<F extends keyof V & string>(field: F): V[F] {
     if (this._radioRefs.has(field)) {
-      return this.coerceRadioValue(field) as V[typeof field];
+      return this.coerceRadioValue(field) as V[F];
     }
     const el = this._refs.get(field);
-    if (el) return this.coerceRefValue(field, el) as V[typeof field];
+    if (el) return this.coerceRefValue(field, el) as V[F];
     return this.state.get(`values.${field}` as any);
   }
 
@@ -250,25 +262,29 @@ export class SnapFormStore<
 
   /** Remove all validation errors. */
   clearErrors(): void {
-    this.state.set("errors", {} as FormErrors<V>);
+    this.state.merge({ errors: {} as FormErrors<V>, formErrors: [] });
   }
 
-  /** Run the full Zod schema validation. Returns parsed values on success, or `null` on failure (errors are set). */
-  validate(): V | null {
+  /** Run the full schema, returning the parsed output or null on failure. */
+  validate(): Output | null {
+    const result = this.parseForm();
+    return result.success ? result.data : null;
+  }
+
+  private parseForm() {
     this.syncFromRefs();
-    const result = this.schema.safeParse(this.state.get("values"));
-    if (result.success) {
-      this.clearErrors();
-      return result.data as V;
+    const result = this.schema.safeParse(this.values);
+    const errors: Record<string, string[]> = Object.create(null);
+    const formErrors: string[] = [];
+    if (!result.success) {
+      for (const issue of result.error.issues) {
+        const key = issue.path[0];
+        if (key === undefined) formErrors.push(issue.message);
+        else (errors[String(key)] ??= []).push(issue.message);
+      }
     }
-    const errors: Record<string, string[]> = {};
-    for (const issue of (result as any).error.issues) {
-      const field = issue.path[0] as string;
-      if (!errors[field]) errors[field] = [];
-      errors[field].push(issue.message);
-    }
-    this.state.set("errors", errors as FormErrors<V>);
-    return null;
+    this.state.merge({ errors: errors as FormErrors<V>, formErrors });
+    return result;
   }
 
   /** Validate a single field against its schema. Updates or clears that field's errors. */
@@ -294,8 +310,9 @@ export class SnapFormStore<
   reset(): void {
     const initial = this.state.get("initial");
     this.state.batch(() => {
+      if (this.submitKey !== undefined) this.resetStatus(this.submitKey);
       this.state.set("values", { ...initial });
-      this.state.set("errors", {} as FormErrors<V>);
+      this.clearErrors();
       this.state.set("submitStatus", { status: asyncStatus("idle"), error: null });
     });
     this.syncToDom();
@@ -331,7 +348,7 @@ export class SnapFormStore<
     );
     this.state.batch(() => {
       this.state.set("values", empty);
-      this.state.set("errors", {} as FormErrors<V>);
+      this.clearErrors();
     });
     this.syncToDom();
   }
@@ -411,7 +428,13 @@ export class SnapFormStore<
 
   private coerceStringValue(field: string, raw: string): unknown {
     const typ = this.getFieldType(field);
-    if (typ === "number") return raw === "" ? NaN : Number(raw);
+    if (typ === "number") {
+      if (raw !== "") return Number(raw);
+      const schema = this.objectSchema?.shape[field] as z.ZodType | undefined;
+      if (schema?.isOptional()) return undefined;
+      if (schema?.isNullable()) return null;
+      return NaN;
+    }
     if (typ === "date") {
       if (raw === "") return null;
       // HH:MM (time input) — set hours/minutes on today's date
@@ -440,9 +463,17 @@ export class SnapFormStore<
   private coerceRefValue(field: string, el: FormElement): unknown {
     if (el instanceof HTMLInputElement && el.type === "file") {
       if (el.files && el.files.length > 0) {
+        this.selectedFiles.add(el);
         return el.multiple ? Array.from(el.files) : el.files[0];
       }
-      return this.state.get(`values.${field}` as any);
+      // A programmatic value has no FileList. Only an actual DOM selection
+      // or change event makes an empty list an explicit removal.
+      if (this.selectedFiles.has(el)) {
+        if (el.multiple) return [];
+        const schema = this.objectSchema?.shape[field] as z.ZodType | undefined;
+        return this.state.get("initial")[field] === null || schema?.isNullable() ? null : undefined;
+      }
+      return this.values[field];
     }
     const typ = this.getFieldType(field);
     if (typ === "boolean") { return (el as HTMLInputElement).checked; }
@@ -455,30 +486,27 @@ export class SnapFormStore<
     return this.coerceStringValue(field, el.value);
   }
 
+  private *registeredFields() {
+    yield* this._refs.keys();
+    yield* this._radioRefs.keys();
+  }
+
   private syncRefToState(field: keyof V & string): void {
-    if (this._radioRefs.has(field)) {
-      const val = this.coerceRadioValue(field);
-      if (val !== undefined) {
-        this.state.set(`values.${field}` as any, val as any);
-      }
-      return;
-    }
-    const el = this._refs.get(field);
-    if (!el) { return; }
-    this.state.set(`values.${field}` as any, this.coerceRefValue(field, el) as any);
+    if (!this._refs.has(field) && !this._radioRefs.has(field)) return;
+    this.state.set(`values.${field}` as any, storedValue(this.getValue(field)));
   }
 
   private syncFromRefs(): void {
-    if (this._refs.size === 0 && this._radioRefs.size === 0) return;
+    if (!this._refs.size && !this._radioRefs.size) return;
     this.state.batch(() => {
-      for (const [field, el] of this._refs) {
-        this.state.set(`values.${field}` as any, this.coerceRefValue(field, el) as any);
-      }
-      for (const [field] of this._radioRefs) {
-        const val = this.coerceRadioValue(field);
-        if (val !== undefined) {
-          this.state.set(`values.${field}` as any, val as any);
+      for (const field of this.registeredFields()) {
+        // Standalone, unnamed radio refs cannot initialize as a native group.
+        // Apply the default only when the corresponding option still exists.
+        const radios = this._radioRefs.get(field);
+        if (radios && [...radios].every(el => !el.name) && this.getRadioValue(field) === undefined) {
+          this.syncValueToDom(field, this.values[field]);
         }
+        this.syncRefToState(field);
       }
     });
   }
@@ -486,7 +514,7 @@ export class SnapFormStore<
   private syncValueToDom(field: string, value: unknown): void {
     const radioSet = this._radioRefs.get(field);
     if (radioSet) {
-      const strVal = String(value ?? "");
+      const strVal = value == null ? undefined : String(value);
       for (const el of radioSet) {
         (el as HTMLInputElement).checked = el.value === strVal;
       }
@@ -495,7 +523,8 @@ export class SnapFormStore<
     const el = this._refs.get(field);
     if (!el) { return; }
     if (el instanceof HTMLInputElement && el.type === "file") {
-      if (value == null || (Array.isArray(value) && value.length === 0)) el.value = "";
+      this.selectedFiles.delete(el);
+      el.value = "";
       return;
     }
     const ft = this.getFieldType(field);
@@ -516,11 +545,8 @@ export class SnapFormStore<
   private syncToDom(): void {
     if (this._refs.size === 0 && this._radioRefs.size === 0) return;
     const values = this.state.get("values");
-    for (const [field] of this._refs) {
-      this.syncValueToDom(field, (values as any)[field]);
-    }
-    for (const [field] of this._radioRefs) {
-      this.syncValueToDom(field, (values as any)[field]);
+    for (const field of this.registeredFields()) {
+      this.syncValueToDom(field, values[field]);
     }
   }
 
@@ -532,32 +558,45 @@ export class SnapFormStore<
    */
   submit(
     key: K,
-    handler: (values: V) => Promise<void>,
+    handler: (values: Output) => Promise<void>,
   ): Promise<void> | undefined {
-    const data = this.validate();
-    if (!data) return undefined;
-    const promise = this.api.fetch({ key, fn: () => handler(data) });
+    const result = this.parseForm();
+    if (!result.success) return undefined;
     this.syncSubmitStatus(key);
-    return promise;
+    return this.api.fetch({ key, fn: () => handler(result.data) });
   }
 
   /** Keep `submitStatus` in sync with the api operation tracked under `key`. */
   protected syncSubmitStatus(key: K): void {
-    const update = () => {
+    this.stopSubmitSync?.();
+    this.submitKey = key;
+    this.stopSubmitSync = this.subscribe(() => {
       const status = this.getStatus(key);
-      const current = this.state.get("submitStatus");
-      if (
-        current.status === status.status &&
-        current.error === status.error
-      )
-        return;
-      this.state.set("submitStatus", status);
-    };
-    update();
-    const unsub = this.subscribe(() => {
-      update();
-      const s = this.getStatus(key).status;
-      if (s.isReady || s.isError) unsub();
+      if (this.submitKey !== key) return;
+      if (status !== this.state.get("submitStatus")) this.state.set("submitStatus", status);
+      if (status.status.isReady || status.status.isError) {
+        this.stopSubmitSync?.();
+        this.stopSubmitSync = undefined;
+      }
     });
+  }
+
+  override resetStatus(key?: K): void {
+    if (this.submitKey !== undefined && (key === undefined || key === this.submitKey)) {
+      this.stopSubmitSync?.();
+      this.stopSubmitSync = undefined;
+      this.submitKey = undefined;
+      this.state.set("submitStatus", { status: asyncStatus("idle"), error: null });
+    }
+    super.resetStatus(key);
+  }
+
+  override destroy(): void {
+    this.stopSubmitSync?.();
+    this.stopSubmitSync = undefined;
+    this.submitKey = undefined;
+    this._refs.clear();
+    this._radioRefs.clear();
+    super.destroy();
   }
 }
