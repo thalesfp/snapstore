@@ -197,3 +197,18 @@ describe("SubscriptionTrie", () => {
     });
   });
 });
+
+it.each(["nested.key", ""])("tracks independent and repeatable unsubscribe handles at '%s'", path => {
+  const trie = new SubscriptionTrie();
+  const listener = vi.fn();
+  const first = trie.add(path, listener);
+  const second = trie.add(path, listener);
+  first();
+  first();
+  trie.notify(path);
+  expect(listener).toHaveBeenCalledOnce();
+  second();
+  second();
+  trie.notify(path);
+  expect(listener).toHaveBeenCalledOnce();
+});
