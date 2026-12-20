@@ -11,6 +11,10 @@ import { SubscriptionTrie } from "./trie.js";
 import { applyUpdate, getAtPath, storedValue } from "./structural.js";
 import { createComputed } from "./computed.js";
 
+// Revision tracking is an implementation detail, not a requirement for
+// consumer-provided RawStore implementations.
+export type VersionedStore<T extends object> = RawStore<T> & { getRevision(): number };
+
 /**
  * Create a standalone reactive store (no class required).
  * @example
@@ -21,7 +25,7 @@ import { createComputed } from "./computed.js";
 export function createStore<T extends object>(
   initialState: T,
   options: StoreOptions = {},
-): RawStore<T> {
+): VersionedStore<T> {
   const { autoBatch = true } = options;
 
   let state: T = initialState;
@@ -151,5 +155,5 @@ export function createStore<T extends object>(
     notify,
     destroy,
     reset,
-  } as RawStore<T>;
+  } as VersionedStore<T>;
 }

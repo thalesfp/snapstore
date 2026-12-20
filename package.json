@@ -21,6 +21,7 @@
     "example:test:e2e": "cd example && npm run test:e2e"
   },
   "devDependencies": {
+    "@snapstore/core-legacy": "npm:@snapstore/core@0.11.0",
     "@testing-library/react": "^16.0.0",
     "@types/qs": "^6.15.0",
     "@types/react": "^18.3.0",

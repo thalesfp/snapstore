@@ -334,9 +334,6 @@ export interface RawStore<T extends object> extends Subscribable<T> {
   /** Create a lazy derived value that recomputes only when its dependency paths change. */
   computed<V>(deps: (keyof T & string)[], fn: (state: T) => V): ComputedRef<V>;
 
-  /** Changes synchronously on writes and explicit notifications. */
-  getRevision(): number;
-
   /** Force-notify all subscribers (useful after external mutations). */
   notify(): void;
 

@@ -392,25 +392,36 @@ function useMappedProps<S extends SnapStore<any, any>, M extends Record<string, 
   map: (store: S) => M,
   paths?: readonly string[],
 ): M | null {
-  const subscribe = useCallback((notify: () => void) => {
-    if (!store) return () => {};
-    if (!paths) return store.subscribe(notify);
-    const unsubs = paths.map(path => store.subscribe(path, notify));
-    return () => unsubs.forEach(unsub => unsub());
-  }, [store, paths]);
-
-  const read = useMemo(() => {
+  const { subscribe, read } = useMemo(() => {
     let cached: { revision: number; props: M } | undefined;
-    return () => {
+    let legacyRevision = 0;
+
+    function subscribe(notify: () => void) {
+      if (!store) return () => {};
+      let listener = notify;
+      if (!store.getRevision) {
+        // Core 0.11.0 has no revision. Invalidate once on attachment to catch
+        // layout-effect writes, then on every notification (including status).
+        legacyRevision++;
+        listener = () => { legacyRevision++; notify(); };
+      }
+      if (!paths) return store.subscribe(listener);
+      const unsubs = paths.map(path => store.subscribe(path, listener));
+      return () => unsubs.forEach(unsub => unsub());
+    }
+
+    function read() {
       if (!store) return null;
-      const revision = store.getRevision();
+      const revision = store.getRevision?.() ?? legacyRevision;
       if (cached?.revision === revision) return cached.props;
       const next = map(store);
       const props = cached && shallowEqual(cached.props, next) ? cached.props : next;
       cached = { revision, props };
       return props;
-    };
-  }, [store, map]);
+    }
+
+    return { subscribe, read };
+  }, [store, map, paths]);
 
   return useSyncExternalStore(subscribe, read, read);
 }

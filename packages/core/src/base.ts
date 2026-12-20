@@ -1,5 +1,4 @@
 import type {
-  RawStore,
   StoreOptions,
   Listener,
   Unsubscribe,
@@ -11,14 +10,14 @@ import type {
   DotPaths,
   WriteByPath,
 } from "./types.js";
-import { createStore } from "./store.js";
+import { createStore, type VersionedStore } from "./store.js";
 import { storedValue } from "./structural.js";
 import { Operations } from "./operations.js";
 import { createApi, getHttpClient } from "./http.js";
 export { setHttpClient, setDefaultHeaders } from "./http.js";
 
 export class SnapStore<T extends object, K extends string = string> {
-  private _store: RawStore<T>;
+  private _store: VersionedStore<T>;
   private _operations: Operations<K>;
   private _derived: { path: string; sync: () => void; unsubscribe: Unsubscribe }[] = [];
 

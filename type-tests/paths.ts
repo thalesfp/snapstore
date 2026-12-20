@@ -43,3 +43,9 @@ class Example extends SnapStore<State> {
 const deep = createStore({ a: { b: { c: { d: { e: { f: { g: { h: { i: 1 } } } } } } } } });
 const value: number = deep.get("a.b.c.d.e.f.g.h.i");
 deep.set("a.b.c.d.e.f.g.h.i", value + 1);
+
+// Consumers can still implement the 0.11.0 RawStore contract.
+const { get, set, getSnapshot, subscribe, computed, batch, notify, reset, destroy } = createStore({ x: 1 });
+const custom: import("@snapstore/core").RawStore<{ x: number }> = {
+  get, set, getSnapshot, subscribe, computed, batch, notify, reset, destroy,
+};
