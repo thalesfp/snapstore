@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Link } from "react-router";
 import { accountStore } from "../../stores";
 import type { OperationState } from "@snapstore/react";
@@ -14,16 +13,12 @@ function ProfilePageInner({
   themeError: string[] | undefined;
   submitStatus: OperationState;
 }) {
-  const [success, setSuccess] = useState(false);
   const isUpdating = submitStatus.status.isLoading;
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    setSuccess(false);
-
-    await accountStore.updateProfile();
-
-    setSuccess(true);
+    // Invalid forms return undefined. Only a successful request reaches ready.
+    void accountStore.updateProfile()?.catch(() => {});
   };
 
   return (
@@ -69,7 +64,8 @@ function ProfilePageInner({
         <button className="profile-btn" type="submit" disabled={isUpdating}>
           {isUpdating ? "Saving..." : "Save"}
         </button>
-        {success && <span className="profile-success">Profile updated!</span>}
+        {submitStatus.error && <span role="alert">{submitStatus.error}</span>}
+        {submitStatus.status.isReady && <span className="profile-success">Profile updated!</span>}
       </form>
       <Link to="/todos" className="profile-btn profile-back">
         Back to Todos
@@ -86,7 +82,7 @@ export const ProfilePage = accountStore.connect(ProfilePageInner, {
     submitStatus: pick("submitStatus"),
   }),
   setup: (s) => {
-    s.loadCurrentProfile();
+    s.startProfile();
   },
   cleanup: (s) => {
     s.reset();

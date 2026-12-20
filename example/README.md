@@ -21,9 +21,11 @@ npm run example:install
 npm run example:dev
 ```
 
-The example imports the built library output from `../dist`, so rebuilding the library is the right first step after changing Snapstore itself.
+The example imports the built library output from `../packages/*/dist`, so rebuilding the library is the right first step after changing Snapstore itself.
 
 ## Test It
+
+Install the browser versions for this example with `npx playwright install` from the `example/` directory before running the browser suite.
 
 From the repository root:
 
@@ -42,9 +44,9 @@ npm run test:e2e
 ## Project Structure
 
 - `src/app/App.tsx`: App shell and route composition
-- `src/stores.ts`: Shared store instances and URL sync setup
+- `src/stores.ts`: Shared store instances and the URL parameter source
 - `src/features/auth/`: Auth store, login form store, and login UI
-- `src/features/todos/`: Todo list, filters, input, detail page, and scoped detail store
+- `src/features/todos/`: Todo list, route-scoped filter synchronization, input, detail page, and scoped detail store
 - `src/features/account/`: Profile form/store flow
 - `src/shared/http.ts`: HTTP client/default header setup
 - `server/index.ts`: Local Hono mock API used during development and e2e tests

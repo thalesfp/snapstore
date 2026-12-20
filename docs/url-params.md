@@ -71,6 +71,10 @@ const unsub = syncToUrl(todoStore, {
 
 Empty strings, `null`, and `undefined` are omitted from the URL. Use `history: "replace"` for filter-style state (no history spam) and `"push"` when each state should be a back-button stop.
 
+Each writer owns only its configured keys and their nested fields. Other query pairs, including repeated keys, retain their original encoding. Replacing a URL preserves `history.state`. Pushing creates a new entry with null state. When a router owns history entries, use replacement or route pushes through the router.
+
+With `initialParams`, call `refresh()` to switch from the supplied snapshot to the current browser query, even if the URL has stayed the same since construction.
+
 ## Parsing Features
 
 Parsing is powered by `qs` and supports nested objects, arrays, and dot notation:

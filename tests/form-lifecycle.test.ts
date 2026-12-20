@@ -1,0 +1,142 @@
+import { it, expect, vi } from "vitest";
+import { SnapFormStore } from "@snapstore/form";
+import { z } from "zod";
+
+const createForm = () => new SnapFormStore(z.object({ a: z.string() }), { a: "x" });
+
+it("keeps editable inputs separate from parsed submit outputs", async () => {
+  const form = new SnapFormStore(z.object({ name: z.string().transform(s => s.length) }), { name: "Sue" });
+  await form.submit("save", async values => { expect(values.name.toFixed()).toBe("3"); });
+  expect(form.values.name).toBe("Sue");
+  const count = new SnapFormStore(z.object({ text: z.string() }).transform(v => v.text.length), { text: "" });
+  const submit = vi.fn().mockResolvedValue(undefined);
+  await count.submit("save", submit);
+  expect(submit).toHaveBeenCalledWith(0);
+});
+
+it("drops files explicitly cleared after a selection and retains programmatic values", () => {
+  const form = new SnapFormStore(z.object({ doc: z.file().nullable() }), { doc: null });
+  const input = document.createElement("input");
+  input.type = "file";
+  const reg = form.register("doc");
+  reg.ref(input);
+  const file = new File(["x"], "test.txt");
+  form.setValue("doc", file);
+  expect(form.validate()?.doc).toBe(file);
+  Object.defineProperty(input, "files", { configurable: true, value: [file] });
+  reg.onChange();
+  Object.defineProperty(input, "files", { configurable: true, value: [] });
+  reg.onChange();
+  expect(form.getValue("doc")).toBeNull();
+  expect(form.validate()?.doc).toBeNull();
+});
+
+it("initializes named radios and never submits an unavailable or cleared choice", () => {
+  const form = new SnapFormStore(z.object({ choice: z.string() }), { choice: "blue" });
+  function option(value: string) {
+    const reg = form.register("choice");
+    const el = document.createElement("input");
+    Object.assign(el, { type: "radio", name: reg.name, value });
+    reg.ref(el);
+    return { el, reg };
+  }
+  option("red");
+  const blue = option("blue");
+  expect(blue.el.checked).toBe(true);
+  blue.reg.ref(null);
+  expect(form.getValues().choice).toBeUndefined();
+  expect(form.validate()).toBeNull();
+  form.setValue("choice", "red");
+  expect(form.validate()?.choice).toBe("red");
+  form.setValue("choice", "missing");
+  expect(form.submit("send", vi.fn())).toBeUndefined();
+});
+
+it("maps blank numbers according to optional and nullable schemas", () => {
+  const form = new SnapFormStore(z.object({
+    n: z.number().optional(), m: z.number().nullable(),
+  }), { n: undefined, m: null });
+  for (const field of ["n", "m"] as const) {
+    const input = document.createElement("input");
+    input.type = "number";
+    form.register(field).ref(input);
+  }
+  expect(form.validate()).toStrictEqual({ n: undefined, m: null });
+});
+
+it("reports pathless refinements separately and clears them on success and reset", () => {
+  const schema = z.object({ a: z.string() }).refine(v => v.a !== "x", "bad pair");
+  const form = new SnapFormStore(schema, { a: "x" });
+  expect(form.validate()).toBeNull();
+  expect(form.errors).toEqual({});
+  expect(form.formErrors).toEqual(["bad pair"]);
+  expect(form.isValid).toBe(false);
+  form.setValue("a", "y");
+  form.validate();
+  expect(form.isValid).toBe(true);
+  form.setValue("a", "x");
+  form.validate();
+  form.reset();
+  expect(form.formErrors).toEqual([]);
+});
+
+it("reset during submission prevents late completion from changing idle status", async () => {
+  const form = createForm();
+  const task = form.submit("send", async () => {});
+  form.reset();
+  await task;
+  expect(form.getSnapshot().submitStatus.status.isIdle).toBe(true);
+  expect(form.getStatus("send").status.isIdle).toBe(true);
+});
+
+it("reflects explicit status reset after completion", async () => {
+  const form = createForm();
+  await form.submit("send", async () => {});
+  form.resetStatus("send");
+  expect(form.getSnapshot().submitStatus.status.isIdle).toBe(true);
+});
+
+it("only the most recent submit owns the summary across keys", async () => {
+  const form = createForm();
+  let reject!: (error: Error) => void;
+  const draft = form.submit("draft", () => new Promise<void>((_, fail) => { reject = fail; }));
+  await form.submit("save", async () => {});
+  expect(form.getSnapshot().submitStatus.status.isReady).toBe(true);
+  reject(new Error("old draft"));
+  await expect(draft).rejects.toThrow("old draft");
+  expect(form.getSnapshot().submitStatus.status.isReady).toBe(true);
+});
+
+it("resets after a synchronous handler exception", async () => {
+  const form = createForm();
+  await expect(form.submit("send", () => { throw Error("bad"); })).rejects.toThrow("bad");
+  form.reset();
+  await Promise.resolve();
+  expect(form.getSnapshot().submitStatus.status.isIdle).toBe(true);
+});
+
+it.each([
+  ["plain", z.number()],
+  ["coerced", z.coerce.number()],
+] as const)("distinguishes required, optional and nullable blank %s numbers on submit", async (_, number) => {
+  const schema = z.object({
+    qty: number, optional: number.optional(), nullable: number.nullable(), count: number.default(5),
+  });
+  const form = new SnapFormStore(schema, { qty: 12, optional: 12, nullable: 12, count: 12 });
+  const send = vi.fn().mockResolvedValue(undefined);
+  for (const field of ["qty", "optional", "nullable", "count"] as const) {
+    const input = document.createElement("input");
+    input.type = "number";
+    const reg = form.register(field);
+    input.value = "12";
+    reg.ref(input);
+    input.value = "";
+    reg.onChange();
+  }
+  expect(form.values.qty).toBeNaN();
+  expect(form.submit("save", send)).toBeUndefined();
+  expect(send).not.toHaveBeenCalled();
+  form.setValue("qty", 0);
+  await form.submit("save", send);
+  expect(send).toHaveBeenCalledExactlyOnceWith({ qty: 0, optional: undefined, nullable: null, count: 5 });
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createStore } from "@snapstore/core";
+import { createStore, shallowEqual } from "@snapstore/core";
 import { SnapStore, setHttpClient } from "@snapstore/core";
 
 describe("Store", () => {
@@ -524,4 +524,54 @@ describe("state.merge", () => {
     expect(store.snapshot().b).toBe("");
     expect(store.snapshot().c).toBe(false);
   });
+});
+
+describe("array paths", () => {
+  it("requires a parent before resizing an optional array and leaves state untouched on failure", () => {
+    const store = createStore<{ items?: number[] }>({}, { autoBatch: false });
+    const listener = vi.fn();
+    store.subscribe(listener);
+    const before = store.getSnapshot();
+    expect(() => store.set("items.length", 2)).toThrow(TypeError);
+    expect(store.getSnapshot()).toBe(before);
+    expect(listener).not.toHaveBeenCalled();
+    store.set("items", [1, 2]);
+    store.set("items.length", 1);
+    expect(store.get("items")?.map(n => n * 2)).toEqual([2]);
+  });
+
+  it("passes missing values to updaters and writes the resulting leaf", () => {
+    const store = createStore<{ user?: { name: string }; items: { id: number }[] }>({ items: [] });
+    store.set("user.name", name => name ?? "Ada");
+    store.set("items.0.id", id => (id ?? 0) + 1);
+    expect(store.get()).toEqual({ user: { name: "Ada" }, items: [{ id: 1 }] });
+  });
+
+  it("tracks length when adding elements and invalidates removed indices on resize", () => {
+    const store = createStore({ items: [{ id: 1 }] }, { autoBatch: false });
+    const length = vi.fn();
+    const second = vi.fn();
+    store.subscribe("items.length", length);
+    store.subscribe("items.1.id", second);
+    store.set("items.1.id", 42);
+    expect(store.get("items.1.id")).toBe(42);
+    store.set("items.length", n => n - 1);
+    expect(store.get("items")).toEqual([{ id: 1 }]);
+    expect(length).toHaveBeenCalledTimes(2);
+    expect(second).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects invalid array indices from untyped callers", () => {
+    const store = createStore({ xs: [1] });
+    for (const key of ["map", "-1", "01", "4294967295"]) {
+      expect(() => store.set(`xs.${key}` as "xs.0", 2)).toThrow(RangeError);
+    }
+    expect(store.get("xs")).toEqual([1]);
+  });
+});
+
+it("compares own keys and values consistently when reusing mapped props", () => {
+  expect(shallowEqual({ a: undefined }, { b: undefined })).toBe(false);
+  expect(shallowEqual({ a: NaN }, { a: NaN })).toBe(true);
+  expect(shallowEqual({ a: -0 }, { a: 0 })).toBe(false);
 });

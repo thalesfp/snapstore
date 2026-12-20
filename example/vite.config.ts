@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '..')
 
 export default defineConfig({
   resolve: {
+    dedupe: ["react", "react-dom"],
     alias: {
       '@snapstore/core': path.join(root, 'packages/core/dist/index.js'),
       '@snapstore/url': path.join(root, 'packages/url/dist/index.js'),

@@ -5,7 +5,7 @@ description: Zod-powered form stores with validation, DOM binding, and async sub
 
 # Forms
 
-`SnapFormStore<V, K>` extends the React-enabled `SnapStore` with Zod validation, DOM binding, and a submit lifecycle. Use it whenever the main concern is form values, validation, and submission.
+`SnapFormStore<V, K, Output = V>` extends the React-enabled `SnapStore` with Zod validation, DOM binding, and a submit lifecycle. Use it whenever the main concern is form values, validation, and submission.
 
 ```typescript
 import { SnapFormStore } from "@snapstore/form";
@@ -42,6 +42,22 @@ const form = new ContactForm();
 ```
 
 Inside a `submit` handler, use `this.http` for the request. The submit is already tracked under the key, so `this.api.*` with the same key would double-track it.
+
+### Transformed schemas
+
+Editable fields keep the type of their initial values even when a schema accepts broader inputs, such as `z.coerce.number()`. For empty placeholders such as a nullable file, the constructor also infers the accepted field type from the schema. Full validation and submission use the parsed output. When subclassing a form with a transform, supply the third generic explicitly.
+
+```typescript
+const schema = z.object({ name: z.string().transform(value => value.length) });
+class NameForm extends SnapFormStore<z.input<typeof schema>, "save", z.output<typeof schema>> {
+  constructor() {
+    super(schema, { name: "" });
+  }
+}
+const form = new NameForm();
+form.setValue("name", "Ada");
+form.validate()?.name; // 3
+```
 
 ### Validation modes
 
@@ -96,10 +112,13 @@ if (parsed) {
 form.validateField("email");     // one field
 
 form.errors;                     // { name?: string[], email?: string[] }
+form.formErrors;                 // messages from issues with no field path
 form.isValid;                    // no errors present
 form.setError("email", "Already taken");  // append a manual error
 form.clearErrors();
 ```
+
+Blank numeric inputs yield `undefined` for optional fields, `null` for nullable fields and `NaN` for required numbers. Spread all registration props on each radio so the group has a shared name and the initial selection is visible. Clearing a file input drops its previous selection.
 
 ## Dirty Tracking
 
@@ -122,7 +141,7 @@ save() {
 }
 ```
 
-Track the status through state or `getStatus`:
+The most recently started submission owns `submitStatus` even when different keys overlap. You can inspect each key through `getStatus`. Resetting the form or the active key clears the summary and prevents a late completion from restoring it. A reset does not abort the handler's own work.
 
 ```typescript
 form.getStatus("save").status.isLoading; // true during submission

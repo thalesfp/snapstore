@@ -125,3 +125,17 @@ test("clear completed", async ({ page }) => {
   await expect(page.locator(".todo-item")).toHaveCount(2);
   await expect(page.locator(".todo-count")).toHaveText("2 items left");
 });
+
+test("history navigation updates the filter without reloading todos", async ({ page }) => {
+  let reloads = 0;
+  page.on("request", req => {
+    if (req.url().endsWith("/api/todos")) reloads++;
+  });
+  await page.getByRole("button", { name: "active", exact: true }).click();
+  await expect(page.locator(".todo-item")).toHaveCount(2);
+  await page.evaluate(() => history.pushState(history.state, "", "/todos?filter=completed"));
+  await expect(page.locator(".todo-item")).toHaveCount(1);
+  await page.goBack();
+  await expect(page.locator(".todo-item")).toHaveCount(2);
+  expect(reloads).toBe(0);
+});

@@ -42,7 +42,7 @@ const profileUnderTest = new ProfileStore({
 });
 ```
 
-`derive` compares with `Object.is` to skip no-op updates and cleans up automatically on `destroy()`. The selector should return a stable reference for unchanged values; selecting a primitive (as above) is the safest pattern.
+Local edits to a derived field survive unrelated source updates until the selection changes or the field is reset. Resetting a derived path reapplies the current source selection in the same batch. `derive` compares with `Object.is` to skip no-op updates and cleans up automatically on `destroy()`. The selector should return a stable reference for unchanged values; selecting a primitive (as above) is the safest pattern.
 
 ## Using Without React
 
@@ -113,7 +113,7 @@ interface State {
 }
 
 type Paths = DotPaths<State>;
-// "user" | "user.name" | "user.tags"
+// Includes "user", "user.name", "user.tags", "user.tags.length" and "user.tags.0".
 ```
 
 ### GetByPath
@@ -122,6 +122,7 @@ The type at a path:
 
 ```typescript
 type Name = GetByPath<State, "user.name">; // string
+type Tag = GetByPath<State, "user.tags.0">; // string | undefined
 ```
 
 These two types are what make `state.get`/`state.set` fully typed; use them to build your own typed helpers on top of a store.

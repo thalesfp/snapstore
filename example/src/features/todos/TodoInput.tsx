@@ -11,7 +11,12 @@ export function TodoInputInner({ addState }: TodoInputProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = todoInputStore.getValue("text");
-    await todoStore.addTodo(text);
+    try {
+      await todoStore.addTodo(text);
+    } catch {
+      // Keep the draft and let addState display the tracked error.
+      return;
+    }
     if (!todoStore.getStatus("add").status.isError) {
       todoInputStore.clear();
     }

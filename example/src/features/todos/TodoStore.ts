@@ -1,3 +1,5 @@
+import { syncToUrl, type UrlParams } from "@snapstore/url";
+import { FILTER_VALUES } from "../../shared/types";
 import { SnapStore } from "@snapstore/react";
 import type { Subscribable } from "@snapstore/core";
 import type { Todo, CompletedTodo, Filter, User } from "../../shared/types";
@@ -11,7 +13,35 @@ export interface TodoState {
 }
 
 export class TodoStore extends SnapStore<TodoState, TodoOp> {
-  private nextId = 1;
+  private unsubscribeFilter?: () => void;
+  private pending = new Map<string, { base: Partial<Todo>; patches: Partial<Todo>[] }>();
+
+  startFilterSync(source: UrlParams<{ filter?: string }>) {
+    this.stopFilterSync();
+    const path = window.location.pathname;
+    const read = () => {
+      if (window.location.pathname !== path) return;
+      const value = source.getSnapshot().filter;
+      this.setFilter(FILTER_VALUES.find(f => f === value) ?? "all");
+    };
+    read();
+    const stopReading = source.subscribe(read);
+    const stopWriting = syncToUrl({
+      getSnapshot: this.getSnapshot,
+      subscribe: cb => this.subscribe("filter", cb),
+    }, { params: { filter: s => s.filter === "all" ? undefined : s.filter } });
+    this.unsubscribeFilter = () => { stopReading(); stopWriting(); };
+  }
+
+  stopFilterSync() {
+    this.unsubscribeFilter?.();
+    this.unsubscribeFilter = undefined;
+  }
+
+  override destroy() {
+    this.stopFilterSync();
+    super.destroy();
+  }
 
   constructor(auth: Subscribable<{ user: User | null }>) {
     super({ todos: [], filter: "all", userId: "" });
@@ -68,7 +98,6 @@ export class TodoStore extends SnapStore<TodoState, TodoOp> {
       body: { text: trimmed },
       onSuccess: (todo) => {
         this.state.append("todos", todo);
-        this.nextId = Math.max(this.nextId, Number(todo.id) + 1);
       },
     });
   }
@@ -85,18 +114,42 @@ export class TodoStore extends SnapStore<TodoState, TodoOp> {
       ? { completed: true, completedAt: new Date().toISOString() }
       : { completed: false, completedAt: undefined };
 
-    this.state.patch("todos", (t) => t.id === id, optimisticUpdate);
+    const previous = todo.completed
+      ? { completed: true as const, completedAt: todo.completedAt }
+      : { completed: false as const, completedAt: undefined };
+    return this.patchTodo("toggle", id, previous, optimisticUpdate, { completed: newCompleted });
+  }
 
+  // Each edit or toggle replaces its field. Keep the last confirmed value
+  // plus newer pending replacements, independently for each todo and field.
+  private patchTodo(
+    key: "edit" | "toggle", id: string, base: Partial<Todo>,
+    patch: Partial<Todo>, body: Partial<Todo> = patch,
+  ) {
+    const field = key + ":" + id;
+    const changes = this.pending.get(field) ?? { base, patches: [] };
+    this.pending.set(field, changes);
+    changes.patches.push(patch);
+    this.state.patch("todos", t => t.id === id, patch);
+
+    const settle = (success: boolean) => {
+      if (this.pending.get(field) !== changes) return;
+      const index = changes.patches.indexOf(patch);
+      if (index < 0) return;
+      if (success) {
+        changes.base = patch;
+        changes.patches.splice(0, index + 1);
+      } else {
+        changes.patches.splice(index, 1);
+        const current = changes.patches.at(-1) ?? changes.base;
+        this.state.patch("todos", t => t.id === id, current);
+      }
+      if (!changes.patches.length) this.pending.delete(field);
+    };
     return this.api.patch({
-      key: "toggle",
-      url: `/api/todos/${id}`,
-      body: { completed: newCompleted },
-      onError: () => {
-        const rollback = todo.completed
-          ? { completed: true, completedAt: todo.completedAt }
-          : { completed: false, completedAt: undefined };
-        this.state.patch("todos", (t) => t.id === id, rollback);
-      },
+      key, url: `/api/todos/${id}`, body,
+      onSuccess: () => settle(true),
+      onError: () => settle(false),
     });
   }
 
@@ -131,16 +184,8 @@ export class TodoStore extends SnapStore<TodoState, TodoOp> {
       return;
     }
 
-    const oldText = this.state.find("todos", (t) => t.id === id)?.text;
-
-    this.state.patch("todos", (t) => t.id === id, { text: trimmed });
-
-    return this.api.patch({
-      key: "edit",
-      url: `/api/todos/${id}`,
-      body: { text: trimmed },
-      onError: () => this.state.patch("todos", (t) => t.id === id, { text: oldText ?? trimmed }),
-    });
+    const todo = this.state.find("todos", t => t.id === id);
+    if (todo) return this.patchTodo("edit", id, { text: todo.text }, { text: trimmed });
   }
 
   /** Set the visibility filter applied by {@link filteredTodos}. */
@@ -150,19 +195,28 @@ export class TodoStore extends SnapStore<TodoState, TodoOp> {
 
   /** Replace the full todo list, e.g. after an initial fetch. */
   setTodos(todos: Todo[]) {
+    this.pending.clear();
     this.state.set("todos", todos);
-    this.nextId = Math.max(0, ...todos.map((t) => Number(t.id))) + 1;
   }
 
   /** Remove all completed todos. Optimistic with rollback. */
   clearCompleted() {
-    const removed = this.state.filter("todos", (t) => t.completed);
+    const removed = this.state.get("todos").entries();
+    const positions = Array.from(removed).filter(([, todo]) => todo.completed);
+    if (!positions.length) return;
     this.state.remove("todos", (t) => t.completed);
 
     return this.api.post({
       key: "clearCompleted",
       url: "/api/todos/clear-completed",
-      onError: () => this.state.append("todos", ...removed),
+      onError: () => this.state.set("todos", todos => {
+        const restored = todos.slice();
+        const ids = new Set(todos.map(t => t.id));
+        for (const [index, todo] of positions) {
+          if (!ids.has(todo.id)) restored.splice(index, 0, todo);
+        }
+        return restored;
+      }),
     });
   }
 }

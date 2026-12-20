@@ -36,7 +36,7 @@ publish-dry: build ## Pack every package and show what would publish (no upload)
 		( cd packages/$$pkg && npm publish --dry-run ) || exit 1; \
 	done
 
-publish-%: build ## Publish one package, e.g. `make publish-react`
+$(addprefix publish-,$(PACKAGES)): publish-%: build ## Publish one package, e.g. `make publish-react`
 	cd packages/$* && npm publish
 
 deprecate-old: ## Point the old @thalesfp/snapstate at the new packages

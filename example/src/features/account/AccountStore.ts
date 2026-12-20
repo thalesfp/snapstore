@@ -14,6 +14,8 @@ type ProfileValues = z.infer<typeof profileSchema>;
 
 export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
   private auth: AuthStore;
+  private stopLoading?: () => void;
+  private saveId = 0;
   private resetTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(authStore: AuthStore) {
@@ -32,25 +34,65 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
     }
   }
 
+  startProfile() {
+    this.stopLoading?.();
+    if (this.auth.user) {
+      this.loadCurrentProfile();
+      return;
+    }
+    this.setInitialValues({ name: "", email: "", notifications: false, theme: "system" });
+    this.stopLoading = this.auth.subscribe("user", () => {
+      if (!this.auth.user) return;
+      this.stopLoading?.();
+      this.stopLoading = undefined;
+      if (!this.isDirty) this.loadCurrentProfile();
+    });
+  }
+
+  private clearFeedback() {
+    if (this.resetTimer !== null) clearTimeout(this.resetTimer);
+    this.resetTimer = null;
+  }
+
+  override reset() {
+    this.stopLoading?.();
+    this.stopLoading = undefined;
+    this.clearFeedback();
+    super.reset();
+  }
+
+  override destroy() {
+    this.stopLoading?.();
+    this.saveId++;
+    this.clearFeedback();
+    super.destroy();
+  }
+
   updateProfile() {
+    this.clearFeedback();
+    this.resetStatus("update");
     return this.submit("update", async (values) => {
+      const id = ++this.saveId;
+      const pending = this.getStatus("update");
+      const user = this.auth.user;
       const result = await this.http.request<{ token: string; user: User }>("/api/account/profile", {
         method: "PATCH",
         body: values,
       });
-      this.setInitialValues({
-        name: result.user.name,
-        email: result.user.email,
-        notifications: result.user.notifications,
-        theme: result.user.theme,
-      });
+      // Leaving the page clears feedback, but the latest confirmed save
+      // still belongs to the same user unless another account took over.
+      if (this.saveId !== id || this.auth.user !== user) return;
       this.auth.setUser(result.user);
       this.auth.setToken(result.token);
 
-      if (this.resetTimer) {
-        clearTimeout(this.resetTimer);
+      if (this.getStatus("update") !== pending) {
+        // The page may already have reopened with a new draft.
+        if (!this.isDirty) this.loadProfile(result.user);
+        return;
       }
+      this.loadProfile(result.user);
       this.resetTimer = setTimeout(() => {
+        if (this.saveId !== id) return;
         this.resetTimer = null;
         this.resetStatus("update");
       }, 2000);

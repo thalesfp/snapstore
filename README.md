@@ -604,7 +604,7 @@ const TodoDetail = SnapStore.scoped(TodoDetailView, {
 
 ## Forms
 
-`SnapFormStore<V, K>` extends the React store with Zod validation, DOM binding, and a submit lifecycle. Import from `@snapstore/form`; requires `zod >= 4`.
+`SnapFormStore<V, K, Output = V>` extends the React store with Zod validation, DOM binding, and a submit lifecycle. Import from `@snapstore/form`; requires `zod >= 4`.
 
 ```ts
 import { SnapFormStore } from "@snapstore/form";
@@ -689,7 +689,7 @@ Two practices worth copying from this example:
 | `clear()` | Empty every field to a type-appropriate zero value |
 | `setInitialValues(values)` | Replace initial values (e.g. after loading from an API) |
 | `isDirty` / `isFieldDirty(field)` | Dirty tracking with Date and array-aware equality |
-| `errors` / `isValid` | Per-field error arrays and overall validity |
+| `errors` / `formErrors` / `isValid` | Field errors, form-wide messages and overall validity |
 
 ## URL Parameters
 
@@ -741,7 +741,7 @@ const unsub = syncToUrl(todoStore, {
 });
 ```
 
-Empty, `null`, and `undefined` values are omitted from the URL. Call the returned function to stop syncing; call `urlParams.destroy()` to remove navigation listeners.
+Empty strings, `null`, and `undefined` remove the corresponding managed keys. Unrelated query parameters and the hash are preserved. Call the returned function to stop syncing; call `urlParams.destroy()` to remove navigation listeners.
 
 ### Options
 
@@ -793,6 +793,10 @@ A per-store client, passed through constructor options, overrides the global one
 - Batch multi-key writes with `merge` or `batch`.
 - Inject dependencies (other stores, `httpClient`) through constructors to keep stores testable.
 - Do not store functions in state.
+
+## Development checks
+
+Run `npm ci`, then `npm run typecheck` and `npm test` against the source tree. After `npm run build`, run `npm run test:types` to check the declarations that consumers import.
 
 ## Example App
 

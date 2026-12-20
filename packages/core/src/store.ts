@@ -11,6 +11,11 @@ import { SubscriptionTrie } from "./trie.js";
 import { applyUpdate, getAtPath, storedValue } from "./structural.js";
 import { createComputed } from "./computed.js";
 
+// Keep revision tracking internal so existing RawStore implementations still work.
+export interface VersionedStore<T extends object> extends RawStore<T> {
+  getRevision(): number;
+}
+
 /**
  * Create a standalone reactive store (no class required).
  * @example
@@ -20,11 +25,19 @@ import { createComputed } from "./computed.js";
  */
 export function createStore<T extends object>(
   initialState: T,
-  options: StoreOptions = {},
+  options?: StoreOptions,
 ): RawStore<T> {
+  return createVersionedStore(initialState, options);
+}
+
+export function createVersionedStore<T extends object>(
+  initialState: T,
+  options: StoreOptions = {},
+): VersionedStore<T> {
   const { autoBatch = true } = options;
 
   let state: T = initialState;
+  let revision = 0;
   const trie = new SubscriptionTrie();
 
   // Batching
@@ -77,8 +90,10 @@ export function createStore<T extends object>(
       throw new Error("Cannot set with an empty path. Use a specific path to update state.");
     }
     const prev = state;
-    state = applyUpdate(state, path, value);
+    // Resizing also changes length or removes subscribed descendants.
+    state = applyUpdate(state, path, value, parent => pendingPaths.add(parent));
     if (state !== prev) {
+      revision++;
       pendingPaths.add(path);
       scheduleFlush();
     }
@@ -117,6 +132,7 @@ export function createStore<T extends object>(
   }
 
   function notify(): void {
+    revision++;
     trie.notifyAll();
   }
 
@@ -142,9 +158,10 @@ export function createStore<T extends object>(
     batch,
     subscribe,
     getSnapshot,
+    getRevision: () => revision,
     computed,
     notify,
     destroy,
     reset,
-  } as RawStore<T>;
+  } as VersionedStore<T>;
 }

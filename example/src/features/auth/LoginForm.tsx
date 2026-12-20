@@ -3,7 +3,8 @@ import { loginFormStore } from "../../stores";
 function LoginFormInner({ isLoading, error }: { isLoading: boolean; error: string | null }) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    loginFormStore.login();
+    // The connected error prop displays failures from the tracked operation.
+    void loginFormStore.login()?.catch(() => {});
   };
 
   return (

@@ -339,3 +339,40 @@ describe("syncToUrl", () => {
     replaceStateSpy.mockRestore();
   });
 });
+
+describe("query ownership", () => {
+  afterEach(() => { history.replaceState(null, "", "/"); });
+
+  it("clears an existing filter on the first empty selection", () => {
+    history.replaceState(null, "", "/?filter=active");
+    const store = new TestStoreForFilter();
+    const off = syncToUrl(store, { params: { filter: s => s.filter } });
+    store.change("");
+    expect(location.search).toBe("");
+    off();
+  });
+
+  it("preserves unrelated query pairs, router state and hash on replacement", () => {
+    history.replaceState({ idx: 2 }, "", "/?page=3&filter%5B0%5D=x&tag=a+b&tag=c#top");
+    const store = new TestStoreForFilter();
+    const off = syncToUrl(store, { params: { filter: s => s.filter } });
+    store.change("done");
+    expect(location.search).toBe("?page=3&tag=a+b&tag=c&filter=done");
+    expect(location.hash).toBe("#top");
+    expect(history.state).toEqual({ idx: 2 });
+    off();
+  });
+
+  it("refreshes server initial params from the current browser query", () => {
+    history.replaceState(null, "", "/?q=browser");
+    const params = createUrlParams({ initialParams: { q: "server" }, listen: false });
+    params.refresh();
+    expect(params.getSnapshot().q).toBe("browser");
+    params.destroy();
+  });
+
+  class TestStoreForFilter extends SnapStore<{ filter: string }> {
+    constructor() { super({ filter: "active" }, { autoBatch: false }); }
+    change(filter: string) { this.state.set("filter", filter); }
+  }
+});

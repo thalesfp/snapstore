@@ -124,3 +124,38 @@ describe("derive", () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 });
+
+it("restores derived fields from the current source on reset", () => {
+  const source = new SourceStore({ value: 5, other: "x" }, { autoBatch: false });
+  class Mirror extends DerivedStore {
+    reset() { this.state.reset(); }
+  }
+  const mirror = new Mirror(source);
+  mirror.reset();
+  expect(mirror.getSnapshot().mirrored).toBe(5);
+  source.setOther("y");
+  expect(mirror.getSnapshot().mirrored).toBe(5);
+  mirror.destroy();
+});
+
+it("keeps a local draft until the selection changes or the field is reset", async () => {
+  class Draft extends DerivedStore {
+    edit(value: number) { this.state.set("mirrored", value); }
+    reset() { this.state.reset("mirrored"); }
+  }
+  const source = new SourceStore({ value: 1, other: "x" });
+  const draft = new Draft(source);
+  draft.edit(42);
+  source.setOther("y");
+  await Promise.resolve();
+  expect(draft.getSnapshot().mirrored).toBe(42);
+
+  source.setValue(2);
+  await Promise.resolve();
+  expect(draft.getSnapshot().mirrored).toBe(2);
+
+  draft.edit(43);
+  draft.reset();
+  expect(draft.getSnapshot().mirrored).toBe(2);
+  draft.destroy();
+});

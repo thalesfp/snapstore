@@ -21,7 +21,8 @@ test("completed todo shows completed status", async ({ page }) => {
   await firstDetail.click();
 
   await expect(page.locator(".todo-detail-title")).toHaveText("Learn snapstate");
-  await expect(page.locator(".todo-detail-status")).toHaveText("Completed");
+  const date = await page.evaluate(() => new Date("2024-12-01T10:00:00Z").toLocaleDateString());
+  await expect(page.locator(".todo-detail-status")).toHaveText(`Completed ${date}`);
 });
 
 test("active todo shows active status", async ({ page }) => {
