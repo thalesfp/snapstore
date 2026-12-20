@@ -77,7 +77,8 @@ export function createStore<T extends object>(
       throw new Error("Cannot set with an empty path. Use a specific path to update state.");
     }
     const prev = state;
-    state = applyUpdate(state, path, value);
+    // Resizing also changes length or removes subscribed descendants.
+    state = applyUpdate(state, path, value, parent => pendingPaths.add(parent));
     if (state !== prev) {
       pendingPaths.add(path);
       scheduleFlush();

@@ -34,6 +34,8 @@ class AppStore extends SnapStore<AppState> {
 
 Array elements are addressed with numeric segments: `"items.0.title"`. When a path is written into a container that does not exist yet, Snapstore creates it: an array when the missing segment is a numeric index, an object otherwise.
 
+Reads through an optional parent or an array index can return `undefined`. Use nonnegative integer indices. Writing `items.length` resizes the array and notifies affected subscribers. Array methods are excluded from paths. TypeScript expands paths up to eight segments so recursive state types remain usable.
+
 ## Subscriptions
 
 Subscriptions are path-aware. When a path changes:

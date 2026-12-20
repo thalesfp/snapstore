@@ -113,7 +113,7 @@ interface State {
 }
 
 type Paths = DotPaths<State>;
-// "user" | "user.name" | "user.tags"
+// "user" | "user.name" | "user.tags" | "user.tags.length" | `user.tags.${number}`
 ```
 
 ### GetByPath
@@ -122,6 +122,7 @@ The type at a path:
 
 ```typescript
 type Name = GetByPath<State, "user.name">; // string
+type Tag = GetByPath<State, "user.tags.0">; // string | undefined
 ```
 
 These two types are what make `state.get`/`state.set` fully typed; use them to build your own typed helpers on top of a store.

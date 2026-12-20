@@ -525,3 +525,27 @@ describe("state.merge", () => {
     expect(store.snapshot().c).toBe(false);
   });
 });
+
+describe("array paths", () => {
+  it("tracks length when adding elements and invalidates removed indices on resize", () => {
+    const store = createStore({ items: [{ id: 1 }] }, { autoBatch: false });
+    const length = vi.fn();
+    const second = vi.fn();
+    store.subscribe("items.length", length);
+    store.subscribe("items.1.id", second);
+    store.set("items.1.id", 42);
+    expect(store.get("items.1.id")).toBe(42);
+    store.set("items.length", n => n - 1);
+    expect(store.get("items")).toEqual([{ id: 1 }]);
+    expect(length).toHaveBeenCalledTimes(2);
+    expect(second).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects invalid array indices from untyped callers", () => {
+    const store = createStore({ xs: [1] });
+    for (const key of ["map", "-1", "01", "4294967295"]) {
+      expect(() => store.set(`xs.${key}` as "xs.0", 2)).toThrow(RangeError);
+    }
+    expect(store.get("xs")).toEqual([1]);
+  });
+});

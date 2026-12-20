@@ -33,24 +33,29 @@ export type Listener = () => void;
 
 export type Unsubscribe = () => void;
 
-// Union of all valid dot-separated paths into T (for autocomplete)
-export type DotPaths<T, Prefix extends string = ""> = T extends object
-  ? { [K in keyof T & string]:
-      | `${Prefix}${K}`
-      | DotPaths<T[K], `${Prefix}${K}.`>
-    }[keyof T & string]
+// Bound path expansion so recursive state shapes remain usable.
+type Depth = [never, 0, 1, 2, 3, 4, 5, 6, 7];
+type PathKeys<T> = T extends readonly unknown[]
+  ? number extends T["length"] ? `${number}` | "length" : Exclude<keyof T, keyof any[]> & string
+  : keyof T & string;
+
+type PathValue<T, K extends string> = T extends unknown
+  ? K extends keyof T ? T[K]
+    : T extends readonly (infer Item)[] ? K extends `${number}` ? Item | undefined : never
+    : undefined
   : never;
 
-// Extract a deeply nested type by dot-separated path
-export type GetByPath<T, P extends string> = P extends ""
-  ? T
-  : P extends `${infer K}.${infer Rest}`
-    ? K extends keyof T
-      ? GetByPath<T[K], Rest>
-      : never
-    : P extends keyof T
-      ? T[P]
-      : never;
+export type DotPaths<T, Prefix extends string = "", D extends number = 8> =
+  D extends 0 ? never :
+  T extends Function | Date | RegExp | Map<any, any> | Set<any> ? never :
+  T extends object ? {
+    [K in PathKeys<T>]: `${Prefix}${K}` | DotPaths<PathValue<T, K>, `${Prefix}${K}.`, Depth[D]>
+  }[PathKeys<T>] : never;
+
+/** Reads through optional parents and missing array indices can yield undefined. */
+export type GetByPath<T, P extends string> = P extends "" ? T
+  : P extends `${infer K}.${infer Rest}` ? GetByPath<PathValue<T, K>, Rest>
+  : PathValue<T, P>;
 
 export type DeepPartial<T> = T extends object
   ? { [K in keyof T]?: DeepPartial<T[K]> }
