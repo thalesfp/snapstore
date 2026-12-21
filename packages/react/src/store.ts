@@ -284,6 +284,7 @@ export function useLifecycle<S>(
   setupFn: ((store: S) => void) | undefined,
   cleanupFn: ((store: S) => void) | undefined,
   deps?: unknown[],
+  scoped = false,
 ): void {
   const generation = useRef(0);
   useEffect(() => {
@@ -299,7 +300,9 @@ export function useLifecycle<S>(
     });
     return () => {
       active = false;
-      if (started) {
+      // A scoped store is destroyed synchronously by the next cleanup.
+      // Its factory already ran after the StrictMode probe mount.
+      if (started || (scoped && !setupFn)) {
         cleanupFn?.(store);
       } else if (!setupFn && cleanupFn) {
         // Cleanup-only connections still need teardown on immediate unmount.
@@ -580,7 +583,7 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
       const bound = bindLifecycle(ownProps as OwnProps, lcConfig);
       const deps = [...(bound.deps ?? []), store];
       const mappedProps = useMappedProps(store, config.props);
-      useLifecycle(store as S, store ? bound.setupFn : undefined, store ? bound.cleanupFn : undefined, deps);
+      useLifecycle(store as S, store ? bound.setupFn : undefined, store ? bound.cleanupFn : undefined, deps, true);
 
       // Register destruction after lifecycle cleanup. Creating in an effect
       // pairs every instance with destruction even during StrictMode probes.

@@ -1,9 +1,10 @@
-import { createElement as h, StrictMode } from "react";
+import { Component, createElement as h, StrictMode, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { act, render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { SnapStore, computed } from "@snapstore/core";
 import { connect } from "@snapstore/react";
+import { createUrlParams } from "@snapstore/url";
 
 class Shared extends SnapStore<{ owner: boolean; user: boolean; admin: boolean }> {
   calculate = vi.fn(() => this.state.get("admin") || this.state.get("owner") === this.state.get("user"));
@@ -135,4 +136,96 @@ it("leaves shared work alive when its last view unmounts", async () => {
   await act(async () => {});
   expect(remote.getSnapshot().saved).toBe(true);
   expect(remote.getStatus("save").status.isReady).toBe(true);
+});
+
+class Rows extends SnapStore<{ items: { name: string }[] }> {
+  clear() { this.state.set("items", []); }
+}
+
+const missingRow = new Error("missing row");
+function firstRow(rows: Rows) {
+  return connect(({ name }: { name: string }) => h("b", null, name), {
+    stores: { rows },
+    select: ({ rows }) => {
+      const item = rows.getSnapshot().items[0];
+      if (!item) throw missingRow;
+      return { name: item.name };
+    },
+  });
+}
+
+it.each([false, true])("reconciles the parent before surfacing a removed row error (batch %s)", async autoBatch => {
+  const rows = new Rows({ items: [{ name: "Ada" }] }, { autoBatch });
+  const Row = firstRow(rows);
+  const Parent = connect(({ count }: { count: number }) => count ? h(Row) : null, {
+    stores: { rows }, select: ({ rows }) => ({ count: rows.getSnapshot().items.length }),
+  });
+  const page = render(h(Parent));
+  expect(page.container.textContent).toBe("Ada");
+  await act(async () => { rows.clear(); });
+  expect(page.container.textContent).toBe("");
+  page.unmount();
+});
+
+it("reports selector errors from a mounted row to its React error boundary", () => {
+  class Boundary extends Component<{ children?: ReactNode }> {
+    state = { failed: false };
+    static getDerivedStateFromError(error: unknown) { return { failed: error === missingRow }; }
+    render() { return this.state.failed ? "missing row" : this.props.children; }
+  }
+  const rows = new Rows({ items: [{ name: "Ada" }] }, { autoBatch: false });
+  const page = render(h(Boundary, null, h(firstRow(rows))));
+  const expected = (event: ErrorEvent) => { if (event.error === missingRow) event.preventDefault(); };
+  window.addEventListener("error", expected);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    act(() => rows.clear());
+    expect(page.container.textContent).toBe("missing row");
+  } finally {
+    window.removeEventListener("error", expected);
+    log.mockRestore();
+    page.unmount();
+  }
+});
+
+it("subscribes to an external URL snapshot alongside tracked state and detaches on unmount", () => {
+  const original = location.href;
+  history.replaceState({}, "", "/?q=old");
+  const params = createUrlParams<{ q: string }>();
+  const editor = new Editor({ edits: 0 }, { autoBatch: false });
+  const select = vi.fn(() => ({ label: params.getSnapshot().q + editor.getSnapshot().edits }));
+  const View = connect(({ label }: { label: string }) => h("b", null, label), {
+    stores: { params, editor }, select,
+  });
+  const page = render(h(View));
+  try {
+    expect(page.container.textContent).toBe("old0");
+    act(() => history.replaceState({}, "", "/?q=new"));
+    act(() => editor.edit());
+    expect(page.container.textContent).toBe("new1");
+    page.unmount();
+    const reads = select.mock.calls.length;
+    history.replaceState({}, "", "/?q=gone");
+    editor.edit();
+    expect(select).toHaveBeenCalledTimes(reads);
+  } finally {
+    params.destroy();
+    history.replaceState({}, "", original);
+  }
+});
+
+it("runs cleanup before scoped disposal on same-turn unmount", async () => {
+  const trace: string[] = [];
+  class Session extends SnapStore<object> {
+    override destroy() { trace.push("destroy"); super.destroy(); }
+  }
+  const View = connect(() => null, {
+    stores: { session: () => new Session({}) },
+    select: () => ({}),
+    cleanup: () => trace.push("cleanup"),
+  });
+  const page = render(h(View));
+  page.unmount();
+  await Promise.resolve();
+  expect(trace).toEqual(["cleanup", "destroy"]);
 });

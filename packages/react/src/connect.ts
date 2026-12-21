@@ -1,5 +1,5 @@
 import { createElement, useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { computed, shallowEqual, watch } from "@snapstore/core";
+import { computed, shallowEqual, SnapStore, watch } from "@snapstore/core";
 import { renderFetchGuard, useFetchLifecycle, useLifecycle, type Compatible, type FetchResult } from "./store.js";
 
 interface Store {
@@ -40,25 +40,32 @@ export function connect<P extends object, S extends Sources, D extends Props, A 
     const [stores, setStores] = useState<Instances<S> | null>(scoped ? null : config.stores as Instances<S>);
     const deps = [stores, ...(config.deps?.(own) ?? [])];
     const selection = useMemo(() => {
-      let last: D | undefined;
+      const external = stores && (Object.values(stores) as Store[]).filter(s => !(s instanceof SnapStore));
+      let last: { data: D } | undefined;
       const selected = computed(() => {
         if (!stores) return null;
-        const next = config.select(stores, own);
-        if (!last || !shallowEqual(last, next)) last = next;
-        return last;
-      });
+        try {
+          const next = config.select(stores, own);
+          if (!last || !shallowEqual(last.data, next)) last = { data: next };
+          return last;
+        } catch (error) {
+          // The parent may be removing this row in the same update. Let
+          // React reconcile first and surface errors only on a live render.
+          return { error };
+        }
+      }, external || undefined);
       return {
         read: () => selected.get(),
         subscribe: (listener: () => void) => watch(() => selected.get(), listener),
       };
     }, [stores, own]);
-    const data = useSyncExternalStore(selection.subscribe, selection.read, selection.read);
+    const snapshot = useSyncExternalStore(selection.subscribe, selection.read, selection.read);
     const actions = useMemo(() => stores && config.actions?.(stores, own), [stores, own]);
 
     useLifecycle(stores,
       stores && config.setup ? () => config.setup!(stores, own) : undefined,
       stores && config.cleanup ? () => config.cleanup!(stores, own) : undefined,
-      deps,
+      deps, scoped,
     );
 
     // Pair creation with destruction even on StrictMode probe mounts.
@@ -86,10 +93,11 @@ export function connect<P extends object, S extends Sources, D extends Props, A 
       deps, loadingComponent: config.loading, errorComponent: config.error,
     };
     const state = useFetchLifecycle(stores, fetchConfig);
-    if (!data) return config.loading ? createElement(config.loading) : null;
+    if (!snapshot) return config.loading ? createElement(config.loading) : null;
+    if ("error" in snapshot) throw snapshot.error;
     const guard = renderFetchGuard(state, fetchConfig);
     if (guard) return guard;
-    const inner = createElement(View, { ...own, ...data, ...actions } as unknown as P);
+    const inner = createElement(View, { ...own, ...snapshot.data, ...actions } as unknown as P);
     return config.template ? createElement(config.template, { children: inner }) : inner;
   }
   Connected.displayName = `Connect(${View.displayName || View.name || "View"})`;

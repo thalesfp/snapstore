@@ -25,7 +25,7 @@ const Row = connect(RowView, {
 
 The parent supplies `id`. The view receives it alongside the selected values and callbacks. See the [complete editor](../example/src/features/todos/TodoItem.tsx). You can render the view in a test with plain values and callback spies.
 
-- `select` tracks reads from core stores, including computed values and operation status. Use a getter for a specific path when you only need one field. The connection compares mapped props shallowly. Put derived arrays in a cached calculation.
+- `select` tracks reads from core stores, including computed values and operation status. Explicit sources such as `createUrlParams()` also work. External sources need a stable `getSnapshot()` until their data changes. Use a getter for a specific path when you only need one field. The connection compares mapped props shallowly. Put derived arrays in a cached calculation.
 - `actions` binds methods to the current stores and parent props. It stays stable while those inputs are unchanged. Read live state inside the action.
 - Shared instances survive unmount. The connection releases its subscriptions and destroys each scoped store after cleanup. Factories run in an effect, so scoped content shows the loading component or nothing during server rendering. Shared connections support server rendering. Create independent stores per server request.
 

@@ -50,6 +50,18 @@ try {
         'const { createStore } = await import("@snapstore/core")',
         'if (createStore({ n: 1 }).get("n") !== 1) throw Error("Native ESM import")',
       ].join(";")], { cwd });
+      execFileSync(process.execPath, ["--input-type=module", "-e", `
+        import { createRequire } from "node:module";
+        import { computed, watch } from "@snapstore/core";
+        const raw = createRequire(import.meta.url)("@snapstore/core").createStore({ n: 0 }, { autoBatch: false });
+        const ref = computed(() => raw.get("n"));
+        const values = [];
+        const stop = watch(() => ref.get(), n => values.push(n));
+        raw.set("n", 1);
+        stop();
+        raw.set("n", 2);
+        if (ref.get() !== 2 || String(values) !== "1") throw Error("Mixed ESM and CommonJS tracking");
+      `], { cwd });
       // Test elimination, not just runtime behavior. Bundle the installed
       // entry point exactly as a browser consumer would.
       for (const mode of ["production", "development"]) {

@@ -1,4 +1,4 @@
-import type { ComputedRef, Listener, Unsubscribe } from "./types.js";
+import type { ComputedRef, Listener, Subscribable, Unsubscribe } from "./types.js";
 
 type Subscribe = (listener: Listener) => Unsubscribe;
 interface Dependency {
@@ -7,19 +7,24 @@ interface Dependency {
   value: unknown;
 }
 
-let collecting: Dependency[] | undefined;
+// ESM and CommonJS can load different copies of core in one application.
+// Share only the synchronous collection stack, never store instances.
+const key = Symbol.for("@snapstore/core/collector/v1");
+interface Collector { current?: Dependency[] }
+const host = globalThis as typeof globalThis & { [key]?: Collector };
+const collector = host[key] ??= {} as Collector;
 
-export function tracking() { return collecting !== undefined; }
+export function tracking() { return collector.current !== undefined; }
 
 export function track(subscribe: Subscribe, read: () => unknown, value: unknown) {
-  collecting?.push({ subscribe, read, value });
+  collector.current?.push({ subscribe, read, value });
 }
 
 function collect<T>(dependencies: Dependency[] | undefined, fn: () => T): T {
-  const parent = collecting;
-  collecting = dependencies;
+  const parent = collector.current;
+  collector.current = dependencies;
   try { return fn(); }
-  finally { collecting = parent; }
+  finally { collector.current = parent; }
 }
 
 function changed(deps: Dependency[]) {
@@ -27,7 +32,16 @@ function changed(deps: Dependency[]) {
 }
 
 /** Pull through nested calculations so reads inside a batch are always current. */
-export function computed<T>(calculate: () => T): ComputedRef<T> {
+export function computed<T>(
+  calculate: () => T,
+  sources?: readonly Subscribable<object>[],
+): ComputedRef<T> {
+  // Explicit external stores have no instrumented getters. Keep stable
+  // subscription identities and recheck snapshots before every cached read.
+  const external = sources?.map(source => ({
+    read: () => source.getSnapshot(),
+    subscribe: (listener: Listener) => source.subscribe(listener),
+  }));
   let deps: Dependency[] | undefined;
   let value: T;
   let evaluating = false;
@@ -40,13 +54,16 @@ export function computed<T>(calculate: () => T): ComputedRef<T> {
         evaluating = true;
         try {
           const next: Dependency[] = [];
+          if (external) {
+            for (const source of external) next.push({ ...source, value: source.read() });
+          }
           value = collect(next, calculate);
           deps = next;
         } finally {
           evaluating = false;
         }
       }
-      if (collecting) for (const dep of deps) collecting.push(dep);
+      if (collector.current) for (const dep of deps) collector.current.push(dep);
       return value;
     },
     destroy() {
