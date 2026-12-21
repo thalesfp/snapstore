@@ -1,6 +1,5 @@
 import { SnapFormStore } from "@snapstore/form";
 import { z } from "zod";
-import type { User } from "../../shared/types";
 import type { AuthStore } from "./AuthStore";
 
 const loginSchema = z.object({
@@ -19,13 +18,7 @@ export class LoginFormStore extends SnapFormStore<LoginValues, "login"> {
   }
 
   login() {
-    return this.submit("login", async (values) => {
-      const result = await this.http.request<{ token: string; user: User }>("/api/auth/login", {
-        method: "POST",
-        body: values,
-      });
-      this.auth.setUser(result.user);
-      this.auth.setToken(result.token);
-    });
+    const values = this.validate();
+    if (values) return this.auth.signIn(values.email, values.password);
   }
 }

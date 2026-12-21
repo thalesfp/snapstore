@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import { setHttpClient, type HttpClient } from "@snapstore/react";
+// @vitest-environment node
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { type HttpClient } from "@snapstore/http";
 import { AuthStore } from "./AuthStore";
 
 const VALID_EMAIL = "demo@example.com";
@@ -7,7 +8,7 @@ const VALID_PASSWORD = "Demo@2024!";
 const MOCK_USER = { id: "1", email: VALID_EMAIL, name: "Demo User", notifications: true, theme: "system" as const };
 const MOCK_TOKEN = "mock-jwt-token";
 
-setHttpClient({
+const client: HttpClient = {
   request: (async (url: string, init?: { method?: string; body?: unknown }) => {
     if (url === "/api/auth/login" && init?.method === "POST") {
       const { email, password } = init.body as { email: string; password: string };
@@ -17,13 +18,13 @@ setHttpClient({
       throw new Error("Invalid credentials");
     }
   }) as HttpClient["request"],
-});
+};
 
 describe("AuthStore", () => {
   let store: AuthStore;
 
   beforeEach(() => {
-    store = new AuthStore();
+    store = new AuthStore({ httpClient: client });
   });
 
   it("starts unauthenticated", () => {
@@ -72,4 +73,18 @@ describe("AuthStore", () => {
       expect(store.isAuthenticated).toBe(true);
     });
   });
+});
+
+it.each([true, false])("a delayed restore cannot replace a newer session, success %s", async ok => {
+  const storage = { getItem: () => "old", setItem: vi.fn(), removeItem: vi.fn() };
+  const request = vi.fn().mockReturnValueOnce(new Promise((resolve, reject) => {
+    queueMicrotask(() => ok ? resolve(MOCK_USER) : reject(Error("expired")));
+  }));
+  const auth = new AuthStore({ httpClient: { request } }, storage);
+  const pending = auth.restore();
+  auth.acceptSession({ user: { ...MOCK_USER, id: "2" }, token: "fresh" });
+  await pending;
+  expect(auth.user?.id).toBe("2");
+  expect(auth.token).toBe("fresh");
+  expect(storage.removeItem).not.toHaveBeenCalled();
 });

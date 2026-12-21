@@ -1,12 +1,13 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { setHttpClient, type HttpClient } from "@snapstore/form";
+import { type HttpClient } from "@snapstore/http";
 import { AuthStore } from "../auth/AuthStore";
 import { AccountStore } from "./AccountStore";
 
 const UPDATED_USER = { id: "1", email: "new@example.com", name: "New Name", notifications: false, theme: "dark" };
 const UPDATED_TOKEN = "updated-jwt-token";
 
-setHttpClient({
+const client: HttpClient = {
   request: (async (url: string, init?: { method?: string; body?: unknown }) => {
     if (url === "/api/account/profile" && init?.method === "PATCH") {
       const { name, email, notifications, theme } = init.body as {
@@ -18,7 +19,7 @@ setHttpClient({
       };
     }
   }) as HttpClient["request"],
-});
+};
 
 describe("AccountStore", () => {
   let authStore: AuthStore;
@@ -26,7 +27,7 @@ describe("AccountStore", () => {
 
   beforeEach(() => {
     authStore = new AuthStore();
-    store = new AccountStore(authStore);
+    store = new AccountStore(authStore, client);
   });
 
   it("starts with default values", () => {
@@ -132,13 +133,12 @@ describe("AccountStore", () => {
 
 it("does not let a previous success timer reset a new pending save", async () => {
   vi.useFakeTimers();
-  const store = new AccountStore(new AuthStore());
   const user = { ...UPDATED_USER, theme: "dark" as const };
-  store.loadProfile(user);
   let finish!: (data: unknown) => void;
   const request = vi.fn().mockResolvedValueOnce({ user, token: "demo" })
     .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  setHttpClient({ request });
+  const store = new AccountStore(new AuthStore(), { request });
+  store.loadProfile(user);
   try {
     await store.updateProfile();
     const second = store.updateProfile();
@@ -159,17 +159,35 @@ describe("pending profile saves", () => {
     const user = { ...UPDATED_USER, name: "Old", theme: "dark" as const };
     const auth = new AuthStore();
     auth.setUser(user);
-    const store = new AccountStore(auth);
+    const request = vi.fn();
+    const store = new AccountStore(auth, { request });
     store.startProfile();
     store.setValue("name", "Saved");
     let finish!: (response: unknown) => void;
-    setHttpClient({ request: vi.fn().mockImplementation(() => new Promise(resolve => { finish = resolve; })) });
+    request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     const pending = store.updateProfile();
-    return { auth, user, store, async confirm() {
+    return { auth, user, store, request, async confirm() {
       finish({ user: { ...user, name: "Saved" }, token: "demo" });
       await pending;
     } };
   }
+
+  it("confirms the submitted baseline without replacing a later same-page draft", async () => {
+    const { auth, user, store, request, confirm } = startSave();
+    await store.updateProfile();
+    expect(request).toHaveBeenCalledOnce();
+    store.setValue("name", "Draft B");
+    await confirm();
+    expect(auth.user?.name).toBe("Saved");
+    expect(store.getSnapshot().initial.name).toBe("Saved");
+    expect(store.values.name).toBe("Draft B");
+    expect(store.isDirty).toBe(true);
+    request.mockResolvedValue({ user: { ...user, name: "Draft B" }, token: "demo" });
+    await store.updateProfile();
+    expect(auth.user?.name).toBe("Draft B");
+    expect(store.isDirty).toBe(false);
+    store.destroy();
+  });
 
   it("applies a confirmed save after leaving the page without restarting feedback", async () => {
     const { auth, store, confirm } = startSave();
@@ -204,9 +222,9 @@ describe("pending profile saves", () => {
   });
 
   it("prevents an older save from overriding a later successful one", async () => {
-    const { auth, user, store, confirm } = startSave();
+    const { auth, user, store, request, confirm } = startSave();
     store.setValue("name", "Latest");
-    setHttpClient({ request: vi.fn().mockResolvedValue({ user: { ...user, name: "Latest" }, token: "demo" }) });
+    request.mockResolvedValue({ user: { ...user, name: "Latest" }, token: "demo" });
     await store.updateProfile();
     await confirm();
     expect(auth.user?.name).toBe("Latest");

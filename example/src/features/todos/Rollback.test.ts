@@ -1,10 +1,10 @@
+// @vitest-environment node
 import { it, expect, vi } from "vitest";
-import { setHttpClient, type HttpClient } from "@snapstore/react";
+import { type HttpClient } from "@snapstore/http";
 import { TodoStore } from "./TodoStore";
 
 function createStore(request: HttpClient["request"]) {
-  setHttpClient({ request });
-  const store = new TodoStore({ getSnapshot: () => ({ user: null }), subscribe: () => () => {} });
+  const store = new TodoStore({ httpClient: { request } });
   store.setTodos([{ id: "1", text: "initial", completed: false }]);
   return store;
 }
@@ -39,3 +39,34 @@ it("recovers the confirmed value when both overlapping edits fail", async () => 
   await Promise.all([store.editTodo("1", "first"), store.editTodo("1", "second")]);
   expect(store.filteredTodos[0].text).toBe("initial");
 });
+
+it.each([true, false])("a refresh replaces outstanding removals, row present %s", async present => {
+  const store = createStore(vi.fn().mockRejectedValue(Error("offline")));
+  const removal = store.removeTodo("1");
+  const fresh = present ? [{ id: "1", text: "fresh", completed: false as const }] : [];
+  store.setTodos(fresh);
+  await removal;
+  expect(store.filteredTodos).toEqual(fresh);
+});
+
+for (const first of [0, 1]) {
+  it.each(["remove", "clear", "edit"])("reconciles overlapping %s and delete failures, first " + first, async kind => {
+    const reject: ((e: Error) => void)[] = [];
+    const store = createStore(() => new Promise((_, fail) => reject.push(fail)));
+    const initial = [
+      { id: "a", text: "a", completed: false as const },
+      { id: "b", text: "b", completed: true as const, completedAt: "now" },
+      { id: "c", text: "c", completed: false as const },
+    ];
+    store.setTodos(initial);
+    const pending = [
+      kind === "clear" ? store.clearCompleted() : kind === "remove" ? store.removeTodo("b") : store.editTodo("a", "new"),
+      store.removeTodo("a"),
+    ];
+    for (const i of [first, 1 - first]) {
+      reject[i](Error("offline"));
+      await pending[i];
+    }
+    expect(store.filteredTodos).toEqual(initial);
+  });
+}

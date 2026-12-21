@@ -1,3 +1,4 @@
+import type { HttpClient } from "@snapstore/http";
 import { SnapFormStore } from "@snapstore/form";
 import { z } from "zod";
 import type { User } from "../../shared/types";
@@ -15,16 +16,23 @@ type ProfileValues = z.infer<typeof profileSchema>;
 export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
   private auth: AuthStore;
   private stopLoading?: () => void;
-  private saveId = 0;
+  private client: HttpClient;
+  private page = 0;
+  private submitted?: ProfileValues;
   private resetTimer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(authStore: AuthStore) {
+  constructor(authStore: AuthStore, client: HttpClient) {
     super(profileSchema, { name: "", email: "", notifications: false, theme: "system" }, { validationMode: "onBlur" });
     this.auth = authStore;
+    this.client = client;
+  }
+
+  private fields({ name, email, notifications, theme }: User) {
+    return { name, email, notifications, theme };
   }
 
   loadProfile(user: User) {
-    this.setInitialValues({ name: user.name, email: user.email, notifications: user.notifications, theme: user.theme });
+    this.setInitialValues(this.fields(user));
   }
 
   loadCurrentProfile() {
@@ -41,8 +49,8 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
       return;
     }
     this.setInitialValues({ name: "", email: "", notifications: false, theme: "system" });
-    this.stopLoading = this.auth.subscribe("user", () => {
-      if (!this.auth.user) return;
+    this.stopLoading = this.watch(() => this.auth.user, user => {
+      if (!user) return;
       this.stopLoading?.();
       this.stopLoading = undefined;
       if (!this.isDirty) this.loadCurrentProfile();
@@ -58,44 +66,64 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
     this.stopLoading?.();
     this.stopLoading = undefined;
     this.clearFeedback();
-    super.reset();
+    this.page++;
+    // This shared store owns the save even when the page leaves.
+    if (this.getStatus("update").isLoading) {
+      this.setInitialValues({});
+      this.clearErrors();
+    } else super.reset();
   }
 
   override destroy() {
     this.stopLoading?.();
-    this.saveId++;
+    this.page++;
     this.clearFeedback();
     super.destroy();
   }
 
   updateProfile() {
+    const pending = this.getStatus("update").isLoading;
+    if (pending && this.submitted === this.values) return;
     this.clearFeedback();
-    this.resetStatus("update");
-    return this.submit("update", async (values) => {
-      const id = ++this.saveId;
-      const pending = this.getStatus("update");
-      const user = this.auth.user;
-      const result = await this.http.request<{ token: string; user: User }>("/api/account/profile", {
-        method: "PATCH",
-        body: values,
-      });
-      // Leaving the page clears feedback, but the latest confirmed save
-      // still belongs to the same user unless another account took over.
-      if (this.saveId !== id || this.auth.user !== user) return;
-      this.auth.setUser(result.user);
-      this.auth.setToken(result.token);
+    const values = this.validate();
+    if (!values) {
+      if (!pending) this.resetStatus("update");
+      return;
+    }
 
-      if (this.getStatus("update") !== pending) {
-        // The page may already have reopened with a new draft.
-        if (!this.isDirty) this.loadProfile(result.user);
-        return;
+    const draft = this.submitted = this.values;
+    const page = this.page;
+    const user = this.auth.user;
+    return this.runSubmission("update", async context => {
+      let response: { user: User; token: string };
+      try {
+        response = await this.client.request("/api/account/profile", {
+          method: "PATCH", body: values, signal: context.signal,
+        });
+      } catch (error) {
+        return context.fail(error);
       }
-      this.loadProfile(result.user);
-      this.resetTimer = setTimeout(() => {
-        if (this.saveId !== id) return;
+      context.commit(() => {
+        if (this.auth.user !== user) {
+          this.resetStatus("update");
+          return;
+        }
+        this.auth.acceptSession(response);
+        if (this.values === draft || (this.page !== page && !this.isDirty)) {
+          this.loadProfile(response.user);
+        } else {
+          this.state.set("initial", this.fields(response.user));
+        }
+      });
+    }, pending ? "latest" : "ignore").then(result => {
+      if (this.submitted !== draft || (!result.ok && "reason" in result)) return result;
+      this.submitted = undefined;
+      if (page !== this.page) this.resetStatus("update");
+      else if (result.ok) this.resetTimer = setTimeout(() => {
         this.resetTimer = null;
         this.resetStatus("update");
       }, 2000);
+      return result;
     });
   }
 }
