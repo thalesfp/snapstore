@@ -1,0 +1,138 @@
+import { createElement as h, StrictMode } from "react";
+import { renderToString } from "react-dom/server";
+import { act, render } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { SnapStore, computed } from "@snapstore/core";
+import { connect } from "@snapstore/react";
+
+class Shared extends SnapStore<{ owner: boolean; user: boolean; admin: boolean }> {
+  calculate = vi.fn(() => this.state.get("admin") || this.state.get("owner") === this.state.get("user"));
+  allowed = computed(this.calculate);
+  flip(key: "owner" | "user" | "admin") { this.state.set(key, old => !old); }
+  load() { return this.run({ key: "load" }, ctx => ctx.fail("offline")); }
+}
+class Editor extends SnapStore<{ edits: number }> {
+  edit() { this.state.set("edits", n => n + 1); }
+  override destroy = vi.fn(() => super.destroy());
+}
+
+it.each([1, 2] as const)("replays reactive branches and unmounts row %i first", async first => {
+  vi.resetModules();
+  const model = await import("../verification/reactivity.tla");
+  const shared = new Shared({ owner: false, user: false, admin: false }, { autoBatch: false });
+  const editors: Editor[] = [];
+  const actions: (() => void)[] = [];
+  const Row = connect(({ allowed, edits, edit }: { allowed: boolean; edits: number; edit(): void }) => {
+    actions.push(edit);
+    return h("button", { onClick: edit }, String(allowed) + edits);
+  }, {
+    stores: { shared, editor: () => {
+      const editor = new Editor({ edits: 0 }, { autoBatch: false });
+      editors.push(editor);
+      return editor;
+    } },
+    select: ({ shared, editor }) => ({ allowed: shared.allowed.get(), edits: editor.getSnapshot().edits }),
+    actions: ({ editor }) => ({ edit: () => editor.edit() }),
+  });
+  const pages = [render(h(Row)), render(h(Row))];
+  const edit = actions[0];
+  act(() => edit());
+  pages[0].rerender(h(Row));
+  expect(actions.at(-1)).toBe(edit);
+  const check = () => {
+    expect(pages[0].container.textContent).toBe(model.first ? String(model.firstValue) + "1" : "");
+    expect(pages[1].container.textContent).toBe(model.second ? String(model.secondValue) + "0" : "");
+  };
+  function change(field: "admin" | "owner" | "user") {
+    model.change(field);
+    act(() => shared.flip(field));
+    check();
+  }
+  check();
+  change("admin");
+  const reads = shared.calculate.mock.calls.length;
+  change("owner");
+  change("user");
+  expect(shared.calculate).toHaveBeenCalledTimes(reads);
+  model.unmount(first);
+  pages[first - 1].unmount();
+  expect(editors[first - 1].destroy).toHaveBeenCalledOnce();
+  expect(editors[2 - first].destroy).not.toHaveBeenCalled();
+  change("admin");
+  change("owner");
+  change("user");
+  model.unmount(first === 1 ? 2 : 1);
+  pages[2 - first].unmount();
+  expect(editors[2 - first].destroy).toHaveBeenCalledOnce();
+  const before = shared.calculate.mock.calls.length;
+  change("owner");
+  expect(shared.calculate).toHaveBeenCalledTimes(before);
+  expect(shared.getSnapshot().owner).toBe(true);
+});
+
+it("renders shared stores on the server and observes status-only changes", async () => {
+  const shared = new Shared({ owner: false, user: false, admin: false });
+  const View = connect(({ phase }: { phase: string }) => h("b", null, phase), {
+    stores: { shared }, select: ({ shared }) => ({ phase: shared.getStatus("load").status.value }),
+  });
+  expect(renderToString(h(View))).toBe("<b>idle</b>");
+  const page = render(h(View));
+  await act(async () => { await shared.load(); });
+  expect(page.container.textContent).toBe("error");
+});
+
+it("respects typed failures, route changes and scoped cleanup in StrictMode", async () => {
+  const stores: Editor[] = [];
+  const load = vi.fn(async (id: string) => id === "a"
+    ? { ok: false as const, error: Error("offline") } : { ok: true as const, data: id });
+  const View = connect(({ id }: { id: string }) => h("b", null, id), {
+    stores: { editor: () => {
+      const editor = new Editor({ edits: 0 });
+      stores.push(editor);
+      return editor;
+    } },
+    select: () => ({}),
+    fetch: (_, { id }) => load(id),
+    deps: ({ id }) => [id],
+    error: ({ error }) => h("b", null, error),
+    loading: () => h("i", null, "loading"),
+  });
+  const view = (id: string) => h(StrictMode, null, h(View, { id }));
+  const page = render(view("a"));
+  expect(await page.findByText("offline")).toBeTruthy();
+  page.rerender(view("b"));
+  expect(page.container.textContent).toBe("loading");
+  expect(await page.findByText("b")).toBeTruthy();
+  page.unmount();
+  const immediate = render(view("c"));
+  immediate.unmount();
+  await act(async () => {});
+  expect(load.mock.calls).toEqual([["a"], ["b"]]);
+  for (const store of stores) expect(store.destroy).toHaveBeenCalledOnce();
+});
+
+it("leaves shared work alive when its last view unmounts", async () => {
+  let finish!: () => void;
+  class Remote extends SnapStore<{ saved: boolean }> {
+    save() {
+      return this.run({ key: "save" }, async ctx => {
+        await new Promise<void>(resolve => { finish = resolve; });
+        ctx.commit(() => this.state.set("saved", true));
+      });
+    }
+  }
+  const remote = new Remote({ saved: false });
+  const View = connect(({ saved }: { saved: boolean }) => h("b", null, String(saved)), {
+    stores: { remote },
+    select: ({ remote }) => ({ saved: remote.getSnapshot().saved }),
+    fetch: ({ remote }) => remote.save(),
+  });
+  const page = render(h(View));
+  await act(async () => {});
+  expect(remote.getStatus("save").isLoading).toBe(true);
+  page.unmount();
+  finish();
+  await act(async () => {});
+  expect(remote.getSnapshot().saved).toBe(true);
+  expect(remote.getStatus("save").status.isReady).toBe(true);
+});

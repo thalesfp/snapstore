@@ -79,6 +79,7 @@ SnapStore.scoped(numericView, {
   },
 });
 
+import { connect } from "@snapstore/react";
 import { SnapStore as CoreStore, type Subscribable } from "@snapstore/core";
 
 const plain = new CoreStore({ rows: [{ id: 2 }] });
@@ -94,3 +95,15 @@ tree.set("children", rows => {
   rows.reverse();
   return [...rows];
 });
+
+const multi = connect((_props: { id: string; n: number; save(): void }) => null, {
+  stores: { plain, local: () => new CoreStore({ saved: false }) },
+  select: ({ plain }) => ({ n: plain.getSnapshot().rows.length }),
+  actions: ({ local }) => ({ save: () => local.resetStatus() }),
+  deps: own => [own.id],
+});
+multi({ id: "1" });
+// @ts-expect-error Missing own prop.
+multi({});
+// @ts-expect-error Injected props have to match the view.
+connect(view, { stores: { plain }, select: () => ({ name: 42 }) });
