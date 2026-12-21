@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        node-version: [20, 22, 24]
+        node-version: [20, 22, 24, 26]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,10 +27,10 @@ jobs:
       - run: npm run test:types
       - run: npm test
       - name: Check packed ESM and CommonJS consumers
-        if: matrix.node-version == 24
+        if: matrix.node-version >= 24
         run: npm run test:packages
       - name: Model check scheduling, cleanup, reactivity and editor saves
-        if: matrix.node-version == 24
+        if: matrix.node-version >= 24
         run: npm run verify
       - name: Check individual release recipes without publishing
         run: |
@@ -38,7 +38,7 @@ jobs:
             make -n "publish-$package" | grep -Fx "cd packages/$package && npm publish"
           done
       - name: Build and test the example against the compiled packages
-        if: matrix.node-version == 24
+        if: matrix.node-version >= 24
         working-directory: example
         run: |
           npm ci

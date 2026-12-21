@@ -1,6 +1,6 @@
 # Checking Snapstore’s state transitions
 
-Run these commands from the repository root with Node 24.
+Run these commands from the repository root with Node 24 or 26.
 
 ```sh
 npm ci
@@ -10,7 +10,7 @@ npm run build
 npm run example:test -- Editor
 ```
 
-The root uses the pinned development package `tla@0.0.24` from [TLA-ts](https://github.com/aidenybai/tla-ts). The CLI compiles three TypeScript models to TLA+ and checks the scheduler specification with its adjacent configuration. CI runs all four checks on Node 24. Runtime replay runs with the library tests on Node 20, 22, and 24.
+The root uses the pinned development package `tla@0.0.24` from [TLA-ts](https://github.com/aidenybai/tla-ts). The CLI compiles three TypeScript models to TLA+ and checks the scheduler specification with its adjacent configuration. CI runs all four checks on Node 24 and 26. Runtime replay runs with the library tests on Node 20, 22, 24, and 26.
 
 ## What is checked
 

@@ -21,7 +21,7 @@ The findings and sequencing below describe the original review at `b7f0ee0`. The
 
 ### Local verification
 
-Clean builds, workspace checks, type fixtures and 534 library tests passed on Node 20.19.5, 22.21.1 and 24.16.0. The example passed its build, lint and 101 tests. All 32 Playwright journeys passed on Chromium, Firefox and WebKit with retries disabled. Four bounded models explored 1,130 distinct states without a violation.
+Clean builds, workspace checks, type fixtures and 534 library tests passed on Node 20.19.5, 22.21.1, 24.16.0 and 26.15.1. On both Node 24 and 26, the example passed its build, lint and 101 tests, and four bounded models explored 1,130 distinct states without a violation. All 32 Playwright journeys passed on Chromium, Firefox and WebKit with retries disabled.
 
 All five packed packages passed isolated ESM and CommonJS smoke tests and release dry runs. The [benchmark comparison](./BENCHMARKS.md#012-production-comparison) records the measured costs, including reduced throughput for cached computed reads. These are local results. No release was published.
 
