@@ -1,9 +1,9 @@
 # @snapstore/url
 
-Reactive URL search-param stores for [Snapstore](https://github.com/thalesfp/snapstore): `createUrlParams` and `syncToUrl`.
+Read and synchronize query parameters with `createUrlParams` and `syncToUrl`. Use the browser adapter or inject navigation. Destroy readers and unsubscribe writers when their owner leaves.
 
-```bash
+```sh
 npm install @snapstore/url
 ```
 
-See the [full documentation](https://github.com/thalesfp/snapstore/blob/main/docs/url-params.md).
+[Usage guide](https://github.com/thalesfp/snapstore/blob/main/docs/url-params.md) · [Upgrading from 0.11](https://github.com/thalesfp/snapstore/blob/main/docs/migration.md)

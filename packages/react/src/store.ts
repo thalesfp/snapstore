@@ -10,12 +10,7 @@ import {
 } from "react";
 import { SnapStore, asyncStatus, shallowEqual } from "@snapstore/core";
 import type { Snapshot, StoreOptions, AsyncStatus, DotPaths, GetByPath, Subscribable } from "@snapstore/core";
-import { parseSearch, type UrlParams } from "@snapstore/url";
-
-function getUrlParams(): Record<string, unknown> {
-  if (typeof window === "undefined") return {};
-  return parseSearch(window.location.search);
-}
+type UrlParams<T extends object> = Subscribable<T>;
 
 type OwnProps = Record<string, unknown>;
 
@@ -337,7 +332,7 @@ function buildLifecycleConfig<S>(config: ConnectLifecycleInput<S>): LifecycleCon
   const up = config.urlParams;
   return {
     fetchFn: config.fetch,
-    getParams: up ? () => up.getSnapshot() : getUrlParams,
+    getParams: up ? () => up.getSnapshot() : noopGetSnapshot,
     urlParamsSource: up,
     setupFn: config.setup,
     cleanupFn: config.cleanup,

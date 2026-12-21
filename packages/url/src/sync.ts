@@ -1,8 +1,10 @@
+import { browserNavigation, type Navigation } from "./navigation.js";
 import qs from "qs";
 import { shallowEqual, type Subscribable, type Snapshot, type Unsubscribe } from "@snapstore/core";
 
 /** Options for `syncToUrl()`. */
 export interface SyncToUrlOptions<T extends object, P extends Record<string, unknown> = Record<string, unknown>> {
+  navigation?: Navigation;
   /** Map from URL param name to a selector on the store's state. */
   params: { [K in keyof P]: (state: Snapshot<T>) => P[K] };
   /** Use replaceState (default) or pushState. */
@@ -19,8 +21,8 @@ export function syncToUrl<T extends object, P extends Record<string, unknown> = 
   store: Subscribable<T>,
   options: SyncToUrlOptions<T, P>,
 ): Unsubscribe {
-  const hasBrowser = typeof window !== "undefined";
-  if (!hasBrowser) return () => {};
+  const navigation = options.navigation ?? browserNavigation();
+  if (!navigation) return () => {};
 
   const { params, history: historyMode = "replace" } = options;
   const keys = Object.keys(params);
@@ -39,7 +41,7 @@ export function syncToUrl<T extends object, P extends Record<string, unknown> = 
     if (prev && shallowEqual(prev, next)) return;
 
     // Keep unrelated pairs verbatim (including repeated keys and encoding).
-    const current = window.location.search.slice(1);
+    const current = navigation.search().slice(1);
     const pairs = current ? current.split("&").filter(pair => {
       const name = new URLSearchParams(pair).keys().next().value;
       return !name || !keys.some(key =>
@@ -50,13 +52,8 @@ export function syncToUrl<T extends object, P extends Record<string, unknown> = 
     if (managed) pairs.push(managed);
     const nextSearch = pairs.length ? "?" + pairs.join("&") : "";
     prev = next;
-    if (nextSearch === window.location.search) return;
+    if (nextSearch === navigation.search()) return;
 
-    const url = window.location.pathname + nextSearch + window.location.hash;
-    if (historyMode === "push") {
-      window.history.pushState(null, "", url);
-    } else {
-      window.history.replaceState(window.history.state, "", url);
-    }
+    navigation.write(nextSearch, historyMode);
   });
 }
