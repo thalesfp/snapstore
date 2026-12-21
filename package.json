@@ -13,7 +13,7 @@
     "test:packages": "node scripts/check-packages.mjs",
     "test:types": "tsc -p type-tests",
     "test": "vitest run",
-    "verify": "tla verification/latest.tla.ts && tla verification/editor.tla.ts && tla verification/submission.tla.ts && tla verification/reactivity.tla.ts && tla verification/Scheduler.tla",
+    "verify": "tla verification/latest.tla.ts && tla verification/editor.tla.ts && tla verification/submission.tla.ts && tla verification/reactivity.tla.ts && tla verification/row.tla.ts && tla verification/Scheduler.tla",
     "test:watch": "vitest",
     "bench": "vitest bench",
     "example:install": "cd example && npm install",

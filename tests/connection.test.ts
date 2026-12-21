@@ -155,6 +155,8 @@ function firstRow(rows: Rows) {
 }
 
 it.each([false, true])("reconciles the parent before surfacing a removed row error (batch %s)", async autoBatch => {
+  vi.resetModules();
+  const model = await import("../verification/row.tla");
   const rows = new Rows({ items: [{ name: "Ada" }] }, { autoBatch });
   const Row = firstRow(rows);
   const Parent = connect(({ count }: { count: number }) => count ? h(Row) : null, {
@@ -162,12 +164,20 @@ it.each([false, true])("reconciles the parent before surfacing a removed row err
   });
   const page = render(h(Parent));
   expect(page.container.textContent).toBe("Ada");
+  model.remove(true);
+  if (autoBatch) model.notifyParent();
+  model.notifyRow();
+  if (!autoBatch) model.notifyParent();
+  model.reconcile();
   await act(async () => { rows.clear(); });
-  expect(page.container.textContent).toBe("");
+  expect(page.container.textContent).toBe(model.mounted ? "Ada" : "");
+  expect(model.boundary).toBe(false);
   page.unmount();
 });
 
-it("reports selector errors from a mounted row to its React error boundary", () => {
+it("reports selector errors from a mounted row to its React error boundary", async () => {
+  vi.resetModules();
+  const model = await import("../verification/row.tla");
   class Boundary extends Component<{ children?: ReactNode }> {
     state = { failed: false };
     static getDerivedStateFromError(error: unknown) { return { failed: error === missingRow }; }
@@ -179,8 +189,12 @@ it("reports selector errors from a mounted row to its React error boundary", () 
   window.addEventListener("error", expected);
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
   try {
+    model.remove(false);
+    model.notifyRow();
+    model.notifyParent();
+    model.reconcile();
     act(() => rows.clear());
-    expect(page.container.textContent).toBe("missing row");
+    expect(page.container.textContent).toBe(model.boundary ? "missing row" : "Ada");
   } finally {
     window.removeEventListener("error", expected);
     log.mockRestore();

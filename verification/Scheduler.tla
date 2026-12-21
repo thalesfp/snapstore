@@ -47,6 +47,20 @@ Finish(i, result) ==
                ELSE IF j \in first THEN "running" ELSE phase[j]]
     /\ UNCHANGED <<policy, issued, disposed>>
 
+Reset(item) ==
+    /\ ~disposed
+    /\ LET affected == {j \in Calls : Item[j] = item}
+           active == Open \cap affected
+           failed == {j \in affected : phase[j] = "error"}
+       IN /\ \E j \in affected : phase[j] \in {"running", "waiting", "error", "success"}
+          /\ pending' = pending - Cardinality(active)
+          /\ errors' = errors - Cardinality(failed)
+          /\ phase' = [j \in Calls |->
+               IF j \in active THEN "cancelled"
+               ELSE IF j \in affected /\ phase[j] \in {"error", "success"} THEN "cleared"
+               ELSE phase[j]]
+    /\ UNCHANGED <<policy, issued, disposed>>
+
 Dispose ==
     /\ ~disposed
     /\ disposed' = TRUE
@@ -61,7 +75,8 @@ Done ==
     /\ \A i \in Calls : phase[i] \notin {"running", "waiting"}
     /\ UNCHANGED Vars
 
-Next == Dispose \/ Start \/ (\E i \in Calls, r \in {"success", "error"} : Finish(i, r)) \/ Done
+Next == Dispose \/ Start \/ (\E item \in {"A", "B"} : Reset(item))
+        \/ (\E i \in Calls, r \in {"success", "error"} : Finish(i, r)) \/ Done
 
 \* Call 2 is the only request for B. A must never block, replace or skip it.
 Counts == pending = Cardinality(Open) /\ errors = Cardinality({j \in Calls : phase[j] = "error"})
@@ -84,5 +99,5 @@ QueueOrder == policy = "queue" =>
     \A i \in 1..issued :
         /\ (phase[i] = "waiting" => Active(i) # {})
         /\ (phase[i] \in {"running", "success", "error", "cleared"} =>
-               \A j \in 1..(i-1) : Item[j] = Item[i] => phase[j] \in {"success", "error", "cleared"})
+               \A j \in 1..(i-1) : Item[j] = Item[i] => phase[j] \in {"success", "error", "cleared", "cancelled"})
 =============================================================================

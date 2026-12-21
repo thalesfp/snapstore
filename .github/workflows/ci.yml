@@ -29,7 +29,7 @@ jobs:
       - name: Check packed ESM and CommonJS consumers
         if: matrix.node-version >= 24
         run: npm run test:packages
-      - name: Model check scheduling, cleanup, reactivity and editor saves
+      - name: Check request, scheduler, form, editor and React models
         if: matrix.node-version >= 24
         run: npm run verify
       - name: Check individual release recipes without publishing

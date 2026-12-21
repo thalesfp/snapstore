@@ -62,6 +62,13 @@ class Scheduler extends SnapStore {
         if (!ok) ctx.fail("failed");
         return i;
       }));
+    } else if (action.startsWith("Reset(")) {
+      const [, item] = action.match(/^Reset\("([AB])"\)$/);
+      const other = item === "A" ? "B" : "A";
+      const before = this.getStatus("save", other);
+      this.resetStatus("save", item);
+      assert.equal(this.getStatus("save", item).status.isIdle, true);
+      assert.equal(this.getStatus("save", other), before);
     } else if (action === "Dispose") {
       this.destroy();
     } else {
@@ -99,7 +106,7 @@ it("replays every reachable scheduler transition against core", async () => {
   const paths = new Map();
   for (const [id, node] of nodes) if (node.initial) paths.set(id, []);
   assert.equal(paths.size, 4);
-  // The four starts and four replies give an acyclic graph after removing Done.
+  // Each reset retires at least one active or completed call. Only Done stutters.
   for (const edge of edges) {
     const path = [...paths.get(edge.from), edge.action];
     if (!paths.has(edge.to)) paths.set(edge.to, path);
@@ -115,5 +122,7 @@ it("replays every reachable scheduler transition against core", async () => {
     }
   }
   assert.equal(paths.size, nodes.size);
-  assert.equal(nodes.size, 938);
+  assert.equal(nodes.size, 2223);
+  assert.ok(edges.some(edge => edge.action === 'Reset("A")'));
+  assert.ok(edges.some(edge => edge.action === 'Reset("B")'));
 }, 20000);
