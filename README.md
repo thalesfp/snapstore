@@ -50,6 +50,67 @@ export default function App() {
 
 Both buttons share one store. The view just displays the count and calls `onClick`.
 
+## A checklist with a live count
+
+Replace `src/App.tsx` with this example. When you toggle a checkbox, `setDone` updates just that task. `computed()` keeps the remaining count in sync.
+
+```tsx
+import { computed, SnapStore } from "@snapstore/core";
+import { connect } from "@snapstore/react";
+
+type Task = { id: number; title: string; done: boolean };
+
+class TaskStore extends SnapStore<{ tasks: Task[] }> {
+  remaining = computed(() => this.state.count("tasks", task => !task.done));
+
+  setDone = (id: number, done: boolean) => {
+    this.state.patch("tasks", task => task.id === id, { done });
+  };
+}
+
+const createList = () => new TaskStore({
+  tasks: [
+    { id: 1, title: "Pack a lunch", done: false },
+    { id: 2, title: "Fill the water bottle", done: false },
+  ],
+});
+
+type Props = {
+  tasks: readonly Task[];
+  remaining: number;
+  onChange(id: number, done: boolean): void;
+};
+
+function Checklist({ tasks, remaining, onChange }: Props) {
+  return (
+    <fieldset>
+      <legend>{remaining} left</legend>
+      {tasks.map(task => (
+        <label key={task.id} style={{ display: "block" }}>
+          <input
+            type="checkbox"
+            checked={task.done}
+            onChange={e => onChange(task.id, e.currentTarget.checked)}
+          />
+          {task.title}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+export default connect(Checklist, {
+  stores: { list: createList },
+  select: ({ list }) => ({
+    tasks: list.getSnapshot().tasks,
+    remaining: list.remaining.get(),
+  }),
+  actions: ({ list }) => ({ onChange: list.setDone }),
+});
+```
+
+Passing `createList` as a factory gives each mounted checklist its own store. To share one list, pass `createList()` instead.
+
 ## Learn more
 
 [Upgrading from 0.11](./docs/migration.md) · [Verification](./verification/README.md)
