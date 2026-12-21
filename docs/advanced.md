@@ -7,46 +7,11 @@ description: Cross-store sync, standalone usage, TypeScript types, and performan
 
 ## Cross-store synchronization
 
-Prefer [computed values and watchers](./core-concepts.md#computed-values-and-watchers) when reading another store. Existing `derive` bindings keep a separate writable copy. Use this only when the local copy has independent meaning.
+Use [`computed()`](./core-concepts.md#computed-values-and-watchers) to read another store and `this.state.watch()` to trigger an action when the selected value changes. Inject the other store so tests can supply their own instance.
 
 ### Compatibility with derive()
 
-Keep a local state path in sync with a value from another store. The preferred setup injects the source through the constructor, so the store never imports a concrete singleton and stays testable with a mock:
-
-```typescript
-class AuthStore extends SnapStore<{ token: string }> {
-  constructor() {
-    super({ token: "" });
-  }
-
-  get token() {
-    return this.state.get("token");
-  }
-
-  setToken(t: string) {
-    this.state.set("token", t);
-  }
-}
-
-class ProfileStore extends SnapStore<{ authToken: string; name: string }> {
-  constructor(auth: Subscribable<{ token: string }>) {
-    super({ authToken: "", name: "" });
-    this.derive("authToken", auth, (s) => s.token);
-  }
-}
-
-// app wiring
-const authStore = new AuthStore();
-const profileStore = new ProfileStore(authStore);
-
-// test wiring
-const profileUnderTest = new ProfileStore({
-  subscribe: () => () => {},
-  getSnapshot: () => ({ token: "test-token" }),
-});
-```
-
-Local edits to a derived field survive unrelated source updates until the selection changes or the field is reset. Resetting a derived path reapplies the current source selection in the same batch. `derive` compares with `Object.is` to skip no-op updates and cleans up automatically on `destroy()`. The selector should return a stable reference for unchanged values; selecting a primitive (as above) is the safest pattern.
+Use [`this.derive`](./store-api.md#derive) when a field needs an independently editable copy. The selector compares values with `Object.is`, so return a stable reference to preserve local edits across unrelated updates.
 
 ## Using Without React
 
