@@ -78,3 +78,19 @@ SnapStore.scoped(numericView, {
     const filter: string | undefined = params.filter;
   },
 });
+
+import { SnapStore as CoreStore, type Subscribable } from "@snapstore/core";
+
+const plain = new CoreStore({ rows: [{ id: 2 }] });
+const source: Subscribable<{ rows: { id: number }[] }> = plain;
+// @ts-expect-error Public snapshots are deeply readonly.
+source.getSnapshot().rows[0].id++;
+// @ts-expect-error Raw getters protect nested arrays.
+tree.get("children").push({ id: "a", children: [] });
+// @ts-expect-error The full snapshot is protected.
+plain.getSnapshot().rows.pop();
+tree.set("children", rows => {
+  // @ts-expect-error Updaters must not mutate the old array.
+  rows.reverse();
+  return [...rows];
+});

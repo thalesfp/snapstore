@@ -71,6 +71,16 @@ it("ignores duplicate submissions and clears old success on invalid input", asyn
   expect(send).toHaveBeenCalledTimes(2);
 });
 
+it("protects nested snapshots, retained aliases and form baselines", () => {
+  const input = { rows: [{ text: "one" }] };
+  const store = new SnapStore(input);
+  const form = new SnapFormStore(z.object({ rows: z.array(z.object({ text: z.string() })) }), input);
+  expect(() => { (store.getSnapshot().rows as unknown[]).push(2); }).toThrow();
+  expect(() => { (form.values.rows[0] as { text: string }).text = "lost"; }).toThrow();
+  expect(form.isDirty).toBe(false);
+  expect(form.getSnapshot().initial.rows[0].text).toBe("one");
+});
+
 it("propagates an asynchronous callback failure exactly once", async () => {
   const onError = vi.fn();
   const request = vi.fn().mockResolvedValue(1);
@@ -89,4 +99,24 @@ it("a new mutation after disposal does not dispatch", async () => {
   store.destroy();
   await expect(store.api.post({ url: "/", target: "value" })).resolves.toBeUndefined();
   expect(store.getSnapshot().value).toBe(0);
+});
+
+it("protects aliases on entry and keeps untouched branches and the reset baseline", () => {
+  const rows = [{ text: "A" }];
+  const form = new SnapFormStore(z.object({
+    rows: z.array(z.object({ text: z.string() })), tags: z.array(z.string()),
+  }), { rows, tags: ["tag"] }, { autoBatch: false });
+  const before = form.values;
+  const subscriber = vi.fn();
+  form.subscribe("values", subscriber);
+  expect(() => rows.push({ text: "B" })).toThrow();
+  expect(subscriber).not.toHaveBeenCalled();
+  form.setValue("rows", [{ text: "B" }]);
+  expect(subscriber).toHaveBeenCalledOnce();
+  expect(form.isDirty).toBe(true);
+  expect(form.values.tags).toBe(before.tags);
+  expect(() => { (form.getValue("rows")[0] as { text: string }).text = "bad"; }).toThrow();
+  form.reset();
+  expect(form.values.rows).toBe(before.rows);
+  expect(form.isDirty).toBe(false);
 });

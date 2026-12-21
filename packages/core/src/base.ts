@@ -1,5 +1,6 @@
 import { track, tracking, watch, type WatchOptions } from "./reactivity.js";
 import type {
+  Snapshot,
   StoreOptions,
   Listener,
   Unsubscribe,
@@ -138,7 +139,7 @@ export class SnapStore<T extends object, K extends string = string> {
   }
 
   /** Return a snapshot of the current state. Compatible with React's `useSyncExternalStore`. */
-  getSnapshot = (): T => {
+  getSnapshot = (): Snapshot<T> => {
     return this._store.getSnapshot();
   };
 
@@ -182,7 +183,7 @@ export class SnapStore<T extends object, K extends string = string> {
   protected derive<S extends object, P extends DotPaths<T> & string>(
     localKey: P,
     source: Subscribable<S>,
-    selector: (state: S) => WriteByPath<T, P>,
+    selector: (state: Snapshot<S>) => WriteByPath<T, P>,
   ): void {
     let previous: WriteByPath<T, P>;
     const sync = (force: boolean) => {

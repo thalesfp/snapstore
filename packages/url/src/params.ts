@@ -1,5 +1,5 @@
 import qs from "qs";
-import type { Listener, Unsubscribe, Subscribable } from "@snapstore/core";
+import type { Listener, Unsubscribe, Subscribable, Snapshot } from "@snapstore/core";
 
 function deepEqual(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -40,7 +40,6 @@ export interface UrlParamsOptions<T extends Record<string, unknown> = Record<str
 
 /** Reactive URL search-params reader. Subscribe to be notified when the URL changes. */
 export interface UrlParams<T extends Record<string, unknown> = Record<string, unknown>> extends Subscribable<T> {
-  getSnapshot(): T;
   subscribe(callback: Listener): Unsubscribe;
   /** Re-read URL params (useful after programmatic navigation). */
   refresh(): void;
@@ -105,7 +104,7 @@ export function createUrlParams<T extends Record<string, unknown> = Record<strin
   }
 
   return {
-    getSnapshot: () => snapshot,
+    getSnapshot: () => snapshot as Snapshot<T>,
     subscribe: (callback: Listener): Unsubscribe => {
       listeners.add(callback);
       return () => { listeners.delete(callback); };

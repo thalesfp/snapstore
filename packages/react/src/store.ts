@@ -9,7 +9,7 @@ import {
   forwardRef,
 } from "react";
 import { SnapStore, asyncStatus, shallowEqual } from "@snapstore/core";
-import type { StoreOptions, AsyncStatus, DotPaths, GetByPath, Subscribable } from "@snapstore/core";
+import type { Snapshot, StoreOptions, AsyncStatus, DotPaths, GetByPath, Subscribable } from "@snapstore/core";
 import { parseSearch, type UrlParams } from "@snapstore/url";
 
 function getUrlParams(): Record<string, unknown> {
@@ -154,7 +154,7 @@ export interface SelectArrayConnectConfig<
   deps?: (props: Own, params: Params) => unknown[];
   loading?: React.ComponentType;
   error?: React.ComponentType<{ error: string }>;
-  template?: React.ComponentType<Pick<T, Keys[number]> & { children: React.ReactNode }>;
+  template?: React.ComponentType<Pick<Snapshot<T>, Keys[number]> & { children: React.ReactNode }>;
 }
 
 /** `SelectArrayConnectConfig` variant where `fetch` is required — enables loading/error UI. */
@@ -449,13 +449,13 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
   /** Wire a component with array-based `select` shorthand plus async `fetch`. Top-level keys only. */
   connect<P extends object, Keys extends readonly (keyof T & string)[], Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: SelectArrayFetchConnectConfig<T, this, Keys, Omit<P, Keys[number] | "status" | "error">, Params> & Compatible<P, Pick<T, Keys[number]>>,
+    config: SelectArrayFetchConnectConfig<T, this, Keys, Omit<P, Keys[number] | "status" | "error">, Params> & Compatible<P, Pick<Snapshot<T>, Keys[number]>>,
   ): React.FC<Omit<P, Keys[number] | "status" | "error">>;
   /** Wire a component with array-based `select` shorthand. Top-level keys only.
    *  @example store.connect(View, { select: ["user", "todos"] }) */
   connect<P extends object, Keys extends readonly (keyof T & string)[], Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: SelectArrayConnectConfig<T, this, Keys, Omit<P, Keys[number]>, Params> & Compatible<P, Pick<T, Keys[number]>>,
+    config: SelectArrayConnectConfig<T, this, Keys, Omit<P, Keys[number]>, Params> & Compatible<P, Pick<Snapshot<T>, Keys[number]>>,
   ): React.FC<Omit<P, Keys[number]>>;
   /** Wire a component with granular `select` subscriptions plus async `fetch` for mount-time init. */
   connect<P extends object, MappedProps extends Record<string, unknown>, Params extends OwnProps = OwnProps>(

@@ -12,6 +12,28 @@ import { SubscriptionTrie } from "./trie.js";
 import { applyUpdate, getAtPath, storedValue } from "./structural.js";
 import { createComputed } from "./computed.js";
 
+// The store takes ownership of plain data. Skip host objects (File, Date,
+// class instances) and remember shared branches across immutable updates.
+declare const process: { env: { NODE_ENV?: string } };
+// Read once. Production bundlers can eliminate both the guard and traversal.
+const protect = process.env.NODE_ENV === "production" ? undefined : createProtection();
+
+function createProtection() {
+  const protectedObjects = new WeakSet<object>();
+  return function freeze(value: unknown): void {
+    if (!value || typeof value !== "object") return;
+    const proto = Object.getPrototypeOf(value);
+    if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) return;
+    if (protectedObjects.has(value)) return;
+    protectedObjects.add(value);
+    for (const key of Reflect.ownKeys(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (descriptor && "value" in descriptor) freeze(descriptor.value);
+    }
+    Object.freeze(value);
+  };
+}
+
 // Keep revision tracking internal so existing RawStore implementations still work.
 export interface VersionedStore<T extends object> extends RawStore<T> {
   getRevision(): number;
@@ -39,6 +61,7 @@ export function createVersionedStore<T extends object>(
 
   let destroyed = false;
   let state: T = initialState;
+  protect?.(state);
   let revision = 0;
   const trie = new SubscriptionTrie();
 
@@ -98,6 +121,7 @@ export function createVersionedStore<T extends object>(
     // Resizing also changes length or removes subscribed descendants.
     state = applyUpdate(state, path, value, parent => pendingPaths.add(parent));
     if (state !== prev) {
+      protect?.(state);
       revision++;
       pendingPaths.add(path);
       scheduleFlush();

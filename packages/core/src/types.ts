@@ -78,12 +78,12 @@ type ResolvePath<T, P extends string, Missing> = P extends "" ? T
   : PathValue<T, P, Missing>;
 
 /** Reads through optional parents and missing array indices can yield undefined. */
-export type GetByPath<T, P extends string> = ResolvePath<T, P, undefined>;
+export type GetByPath<T, P extends string> = DeepReadonly<ResolvePath<T, P, undefined>>;
 
 // Missing parents affect reads and the updater input, never the declared leaf.
 export type WriteByPath<T, P extends string> = ResolvePath<T, P, never>;
 type PathUpdate<T, P extends string> = WriteByPath<T, P>
-  | ((prev: GetByPath<T, P>) => WriteByPath<T, P>);
+  | ((prev: GetByPath<T, P>) => WriteByPath<T, P> | DeepReadonly<WriteByPath<T, P>>);
 
 /** Plain state is owned by the store. Treat opaque values as replace-only. */
 export type DeepReadonly<T> = T extends Function | Date | RegExp ? T
@@ -128,13 +128,13 @@ export interface ComputedRef<V> {
 /** Minimal subscribe + snapshot interface used by React's `useSyncExternalStore`. */
 export interface Subscribable<T extends object> {
   subscribe(callback: Listener): Unsubscribe;
-  getSnapshot(): T;
+  getSnapshot(): Snapshot<T>;
 }
 
 /** Methods for reading and writing store state. Accessed via `this.state` inside a `SnapStore` subclass. */
 export interface StateAccessor<T extends object> {
   /** Return the full state object. */
-  get(): T;
+  get(): Snapshot<T>;
   /**
    * Read a nested value by dot-path.
    * @example this.state.get("user.name") // string
@@ -170,7 +170,7 @@ export interface StateAccessor<T extends object> {
    *   s => `${s.firstName} ${s.lastName}`)
    * fullName.get() // "John Doe"
    */
-  computed<V>(deps: (keyof T & string)[], fn: (state: T) => V): ComputedRef<V>;
+  computed<V>(deps: (keyof T & string)[], fn: (state: Snapshot<T>) => V): ComputedRef<V>;
   /**
    * Append one or more items to the end of an array field.
    * @example this.state.append("items", newItem)
@@ -190,12 +190,12 @@ export interface StateAccessor<T extends object> {
    * Partially update items in an array of objects that match a predicate.
    * @example this.state.patch("todos", t => t.id === 1, { done: true })
    */
-  patch<P extends ObjectArrayPaths<T>>(path: P, predicate: (item: ElementOf<T[P]>) => boolean, updates: Partial<ElementOf<T[P]>>): void;
+  patch<P extends ObjectArrayPaths<T>>(path: P, predicate: (item: DeepReadonly<ElementOf<T[P]>>) => boolean, updates: Partial<ElementOf<T[P]>>): void;
   /**
    * Remove all items from an array field that match a predicate.
    * @example this.state.remove("todos", t => t.done)
    */
-  remove<P extends ArrayPaths<T>>(path: P, predicate: (item: ElementOf<T[P]>) => boolean): void;
+  remove<P extends ArrayPaths<T>>(path: P, predicate: (item: DeepReadonly<ElementOf<T[P]>>) => boolean): void;
   /**
    * Remove an item from an array field by index.
    * @example this.state.removeAt("items", 0)
@@ -205,37 +205,37 @@ export interface StateAccessor<T extends object> {
    * Read an item from an array field by index. Returns `undefined` if out of bounds.
    * @example this.state.at("items", 0)
    */
-  at<P extends ArrayPaths<T>>(path: P, index: number): ElementOf<T[P]> | undefined;
+  at<P extends ArrayPaths<T>>(path: P, index: number): DeepReadonly<ElementOf<T[P]>> | undefined;
   /**
    * Return all items from an array field that match a type predicate, narrowing the return type.
    * @example this.state.filter("orgs", (o): o is StandaloneOrg => o.source === "standalone")
    */
-  filter<P extends ArrayPaths<T>, S extends ElementOf<T[P]>>(path: P, predicate: (item: ElementOf<T[P]>) => item is S): S[];
+  filter<P extends ArrayPaths<T>, S extends DeepReadonly<ElementOf<T[P]>>>(path: P, predicate: (item: DeepReadonly<ElementOf<T[P]>>) => item is S): S[];
   /**
    * Return all items from an array field that match a predicate.
    * @example this.state.filter("todos", t => !t.done)
    */
-  filter<P extends ArrayPaths<T>>(path: P, predicate: (item: ElementOf<T[P]>) => boolean): ElementOf<T[P]>[];
+  filter<P extends ArrayPaths<T>>(path: P, predicate: (item: DeepReadonly<ElementOf<T[P]>>) => boolean): DeepReadonly<ElementOf<T[P]>>[];
   /**
    * Return the first item from an array field that matches a type predicate, narrowing the return type.
    * @example this.state.find("orgs", (o): o is StandaloneOrg => o.source === "standalone")
    */
-  find<P extends ArrayPaths<T>, S extends ElementOf<T[P]>>(path: P, predicate: (item: ElementOf<T[P]>) => item is S): S | undefined;
+  find<P extends ArrayPaths<T>, S extends DeepReadonly<ElementOf<T[P]>>>(path: P, predicate: (item: DeepReadonly<ElementOf<T[P]>>) => item is S): S | undefined;
   /**
    * Return the first item from an array field that matches a predicate.
    * @example this.state.find("todos", t => t.id === 1)
    */
-  find<P extends ArrayPaths<T>>(path: P, predicate: (item: ElementOf<T[P]>) => boolean): ElementOf<T[P]> | undefined;
+  find<P extends ArrayPaths<T>>(path: P, predicate: (item: DeepReadonly<ElementOf<T[P]>>) => boolean): DeepReadonly<ElementOf<T[P]>> | undefined;
   /**
    * Return the index of the first item in an array field that matches a predicate. Returns `-1` if not found.
    * @example this.state.findIndexOf("todos", t => t.id === 1)
    */
-  findIndexOf<P extends ArrayPaths<T>>(path: P, predicate: (item: ElementOf<T[P]>) => boolean): number;
+  findIndexOf<P extends ArrayPaths<T>>(path: P, predicate: (item: DeepReadonly<ElementOf<T[P]>>) => boolean): number;
   /**
    * Count items in an array field that match a predicate.
    * @example this.state.count("todos", t => t.done)
    */
-  count<P extends ArrayPaths<T>>(path: P, predicate: (item: ElementOf<T[P]>) => boolean): number;
+  count<P extends ArrayPaths<T>>(path: P, predicate: (item: DeepReadonly<ElementOf<T[P]>>) => boolean): number;
   /**
    * Reset one or more paths back to their initial values. With no args, resets all top-level keys.
    * @example this.state.reset("user.name", "count")
@@ -257,7 +257,7 @@ export interface FetchAccessor<K extends string> {
 /** Standalone reactive store returned by `createStore()`. */
 export interface RawStore<T extends object> extends Subscribable<T> {
   /** Return the full state object. */
-  get(): T;
+  get(): Snapshot<T>;
   /** Read a nested value by dot-path. */
   get<P extends DotPaths<T>>(path: P): GetByPath<T, P>;
   get<const P extends DynamicPaths<T>>(path: P & CheckIndices<T, P>): GetByPath<T, P>;
@@ -275,10 +275,10 @@ export interface RawStore<T extends object> extends Subscribable<T> {
   subscribe(path: string, callback: Listener): Unsubscribe;
 
   /** Return the current state (same as `get()`, required by `useSyncExternalStore`). */
-  getSnapshot(): T;
+  getSnapshot(): Snapshot<T>;
 
   /** Create a lazy derived value that recomputes only when its dependency paths change. */
-  computed<V>(deps: (keyof T & string)[], fn: (state: T) => V): ComputedRef<V>;
+  computed<V>(deps: (keyof T & string)[], fn: (state: Snapshot<T>) => V): ComputedRef<V>;
 
   /** Force-notify all subscribers (useful after external mutations). */
   notify(): void;

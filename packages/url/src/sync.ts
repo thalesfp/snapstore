@@ -1,10 +1,10 @@
 import qs from "qs";
-import { shallowEqual, type Subscribable, type Unsubscribe } from "@snapstore/core";
+import { shallowEqual, type Subscribable, type Snapshot, type Unsubscribe } from "@snapstore/core";
 
 /** Options for `syncToUrl()`. */
 export interface SyncToUrlOptions<T extends object, P extends Record<string, unknown> = Record<string, unknown>> {
   /** Map from URL param name to a selector on the store's state. */
-  params: { [K in keyof P]: (state: T) => P[K] };
+  params: { [K in keyof P]: (state: Snapshot<T>) => P[K] };
   /** Use replaceState (default) or pushState. */
   history?: "replace" | "push";
 }
