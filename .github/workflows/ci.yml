@@ -26,6 +26,9 @@ jobs:
       - run: npm run typecheck --workspaces
       - run: npm run test:types
       - run: npm test
+      - name: Model check scheduling, cleanup, reactivity and editor saves
+        if: matrix.node-version == 24
+        run: npm run verify
       - name: Check individual release recipes without publishing
         run: |
           for package in core url react form; do

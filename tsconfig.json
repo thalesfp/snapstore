@@ -10,5 +10,5 @@
       "@snapstore/form": ["./packages/form/src/index.ts"]
     }
   },
-  "include": ["packages/*/src", "tests"]
+  "include": ["packages/*/src", "tests", "verification/*.tla.ts"]
 }
