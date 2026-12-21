@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { SnapStore } from "@snapstore/core";
 import type { Subscribable } from "@snapstore/core";

@@ -1,3 +1,4 @@
+export { computed, watch, type WatchOptions } from "./reactivity.js";
 export { createStore } from "./store.js";
 export { SubscriptionTrie } from "./trie.js";
 export { SnapStore, setHttpClient, setDefaultHeaders } from "./base.js";

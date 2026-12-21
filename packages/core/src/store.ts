@@ -1,3 +1,4 @@
+import { track, tracking } from "./reactivity.js";
 import type {
   RawStore,
   StoreOptions,
@@ -36,6 +37,7 @@ export function createVersionedStore<T extends object>(
 ): VersionedStore<T> {
   const { autoBatch = true } = options;
 
+  let destroyed = false;
   let state: T = initialState;
   let revision = 0;
   const trie = new SubscriptionTrie();
@@ -78,14 +80,17 @@ export function createVersionedStore<T extends object>(
   function get(): T;
   function get<P extends string>(path: P): GetByPath<T, P>;
   function get(path?: string): unknown {
-    if (path === undefined || path === "") { return state; }
-    return getAtPath(state, path);
+    if (!path) return getSnapshot();
+    const value = getAtPath(state, path);
+    if (tracking()) track(subscribe, () => getAtPath(state, path), value);
+    return value;
   }
 
   function set<P extends string>(
     path: P,
     value: Updater<GetByPath<T, P>>,
   ): void {
+    if (destroyed) return;
     if (path === "") {
       throw new Error("Cannot set with an empty path. Use a specific path to update state.");
     }
@@ -124,6 +129,7 @@ export function createVersionedStore<T extends object>(
   }
 
   function getSnapshot(): T {
+    if (tracking()) track(subscribe, () => state, state);
     return state;
   }
 
@@ -132,6 +138,7 @@ export function createVersionedStore<T extends object>(
   }
 
   function notify(): void {
+    if (destroyed) return;
     revision++;
     trie.notifyAll();
   }
@@ -148,6 +155,7 @@ export function createVersionedStore<T extends object>(
   }
 
   function destroy(): void {
+    destroyed = true;
     trie.clear();
     pendingPaths.clear();
   }

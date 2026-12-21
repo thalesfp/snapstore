@@ -1,3 +1,4 @@
+import { track, tracking, watch, type WatchOptions } from "./reactivity.js";
 import type {
   StoreOptions,
   Listener,
@@ -17,6 +18,8 @@ import { createApi, getHttpClient } from "./http.js";
 export { setHttpClient, setDefaultHeaders } from "./http.js";
 
 export class SnapStore<T extends object, K extends string = string> {
+  private _watchers = new Set<Unsubscribe>();
+  private _destroyed = false;
   private _store: VersionedStore<T>;
   private _operations: Operations<K>;
   private _derived: { path: string; sync: () => void; unsubscribe: Unsubscribe }[] = [];
@@ -155,6 +158,17 @@ export class SnapStore<T extends object, K extends string = string> {
     this._operations.reset(key);
   }
 
+  protected watch<V>(selector: () => V, callback: (value: V, previous: V | undefined) => void, options?: WatchOptions): Unsubscribe {
+    if (this._destroyed) return () => {};
+    const stop = watch(selector, callback, options);
+    if (this._destroyed) stop();
+    else this._watchers.add(stop);
+    return () => {
+      this._watchers.delete(stop);
+      stop();
+    };
+  }
+
   /** Keep a local state key in sync with a value selected from an external store. Cleaned up on `destroy()`. */
   protected derive<S extends object, P extends DotPaths<T> & string>(
     localKey: P,
@@ -182,8 +196,12 @@ export class SnapStore<T extends object, K extends string = string> {
 
   /** Tear down subscriptions and cleanup. */
   destroy(): void {
+    if (this._destroyed) return;
+    this._destroyed = true;
+    this._store.destroy();
+    for (const stop of this._watchers) stop();
+    this._watchers.clear();
     for (const { unsubscribe } of this._derived) unsubscribe();
     this._derived.length = 0;
-    this._store.destroy();
   }
 }
