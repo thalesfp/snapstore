@@ -141,7 +141,7 @@ describe("connected row", () => {
       { wrapper },
     );
     await userEvent.dblClick(screen.getByText("Test todo"));
-    const editInput = container.querySelector(".edit-input") as HTMLInputElement;
+    const editInput = container.querySelector(".edit-input") as HTMLTextAreaElement;
     await userEvent.clear(editInput);
     await userEvent.type(editInput, "Updated{Enter}");
     expect(todoStore.editTodo).toHaveBeenCalledWith("1", "Updated");
@@ -153,7 +153,7 @@ describe("connected row", () => {
       { wrapper },
     );
     await userEvent.dblClick(screen.getByText("Test todo"));
-    const editInput = container.querySelector(".edit-input") as HTMLInputElement;
+    const editInput = container.querySelector(".edit-input") as HTMLTextAreaElement;
     await userEvent.clear(editInput);
     await userEvent.type(editInput, "Changed{Escape}");
     expect(container.querySelector(".edit-input")).toBeNull();
@@ -166,7 +166,7 @@ describe("connected row", () => {
       { wrapper },
     );
     await userEvent.dblClick(screen.getByText("Test todo"));
-    const editInput = container.querySelector(".edit-input") as HTMLInputElement;
+    const editInput = container.querySelector(".edit-input") as HTMLTextAreaElement;
     await userEvent.type(editInput, "{Enter}");
     await waitFor(() => {
       expect(container.querySelector(".edit-input")).toBeNull();

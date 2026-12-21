@@ -132,6 +132,7 @@ h1 {
   flex: 1;
   min-width: 0;
   font: inherit;
+  resize: none;
   touch-action: manipulation;
   padding: 4px 8px;
   border: 2px solid var(--accent);

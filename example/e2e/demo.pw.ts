@@ -44,7 +44,9 @@ test("double-clicking a wrapped task cannot hit Clear completed", async ({ page 
   // The clear button used to move under this point between clicks.
   const box = (await title.boundingBox())!;
   await title.dblclick({ position: { x: box.width - 32, y: 110 }, delay: 45 });
-  await expect(rows.last().getByRole("textbox")).toBeFocused();
+  const editor = rows.last().getByRole("textbox");
+  await expect(editor).toBeFocused();
+  expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect((await clear.boundingBox())!.y).toBeGreaterThanOrEqual(before.y);
   await page.reload();
   await expect(rows).toHaveCount(4);

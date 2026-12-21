@@ -105,7 +105,7 @@ it("isolates a failing edit from another row through a successful retry", async 
   fireEvent.keyDown(first, { key: "Enter" });
   fireEvent.blur(first);
   fireEvent.doubleClick(page.getByText("Second"));
-  const second = page.getByDisplayValue("Second") as HTMLInputElement;
+  const second = page.getByDisplayValue("Second") as HTMLTextAreaElement;
   fireEvent.change(second, { target: { value: "Draft 2" } });
   expect(page.container.querySelectorAll(".save-spinner")).toHaveLength(1);
   expect(second.disabled).toBe(false);

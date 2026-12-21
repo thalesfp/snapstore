@@ -24,7 +24,7 @@ export function TodoItemInner({
   const skipBlurRef = useRef(false);
   const [editorHeight, setEditorHeight] = useState<number>();
   const rename = useRef<HTMLButtonElement>(null);
-  const editor = useRef<HTMLInputElement>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const remove = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
 
@@ -78,8 +78,9 @@ export function TodoItemInner({
         disabled={saving}
       />
       {editing ? (
-        <input
+        <textarea
           ref={editor}
+          rows={1}
           className="edit-input"
           style={{ minHeight: editorHeight }}
           aria-label="Task name"
@@ -87,9 +88,13 @@ export function TodoItemInner({
           onChange={(e) => {
             returnFocus.current = false;
             skipBlurRef.current = false;
-            onChange(e.target.value);
+            onChange(e.target.value.replace(/\n/g, " "));
           }}
-          onFocus={() => { skipBlurRef.current = false; }}
+          onFocus={event => {
+            skipBlurRef.current = false;
+            const input = event.currentTarget;
+            input.setSelectionRange(input.value.length, input.value.length);
+          }}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
           disabled={saving}
