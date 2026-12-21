@@ -1,5 +1,5 @@
 export { SnapFormStore, getObjectSchema, getBaseSchemaType } from "./form.js";
-export { setHttpClient, setDefaultHeaders, asyncStatus } from "@snapstore/core";
+export { asyncStatus } from "@snapstore/core";
 export type {
   ValidationMode,
   FormConfig,
@@ -10,7 +10,4 @@ export type {
   AsyncStatus,
   AsyncStatusValue,
   OperationState,
-  HttpClient,
-  HttpRequestInit,
-  ApiRequestOptions,
 } from "@snapstore/core";

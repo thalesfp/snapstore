@@ -23,8 +23,8 @@ export function asyncStatus(value: AsyncStatusValue): AsyncStatus {
 
 /** Async operation status and error. Tracks the lifecycle of an `api.fetch`/`api.get`/`api.post` call. */
 export interface OperationState {
-  status: AsyncStatus;
-  error: string | null;
+  readonly status: AsyncStatus;
+  readonly error: string | null;
 }
 
 export type Path = string & { readonly __brand?: "Path" };
@@ -85,6 +85,14 @@ export type WriteByPath<T, P extends string> = ResolvePath<T, P, never>;
 type PathUpdate<T, P extends string> = WriteByPath<T, P>
   | ((prev: GetByPath<T, P>) => WriteByPath<T, P>);
 
+/** Plain state is owned by the store. Treat opaque values as replace-only. */
+export type DeepReadonly<T> = T extends Function | Date | RegExp ? T
+  : T extends Map<infer K, infer V> ? ReadonlyMap<K, DeepReadonly<V>>
+  : T extends Set<infer V> ? ReadonlySet<DeepReadonly<V>>
+  : T extends object ? Snapshot<T> : T;
+
+export type Snapshot<T> = { readonly [K in keyof T]: DeepReadonly<T[K]> };
+
 export type DeepPartial<T> = T extends object
   ? { [K in keyof T]?: DeepPartial<T[K]> }
   : T;
@@ -108,34 +116,13 @@ export type Updater<V> = V | ((prev: V) => V);
 export interface StoreOptions {
   /** Auto-batch synchronous sets via microtask (default: true) */
   autoBatch?: boolean;
-  /** Override the global HTTP client for this store. Useful for testing or per-store configuration. */
-  httpClient?: HttpClient;
+
 }
 
 /** Handle to a computed (derived) value. Call `get()` to read, `destroy()` to stop tracking. */
 export interface ComputedRef<V> {
   get(): V;
   destroy(): void;
-}
-
-/** Options for an HTTP request (method, body, headers). */
-export interface HttpRequestInit {
-  method?: string;
-  body?: unknown;
-  headers?: Record<string, string>;
-}
-
-/** Interface for the HTTP layer used by `api.get` and `api.post/put/patch/delete`. */
-export interface HttpClient {
-  request<R = unknown>(url: string, init?: HttpRequestInit): Promise<R>;
-}
-
-/** Options for HTTP verb methods (`api.post`, `api.put`, etc.). */
-export interface ApiRequestOptions<R = unknown> {
-  body?: unknown;
-  headers?: Record<string, string>;
-  onSuccess?: (data: R) => void;
-  onError?: (error: Error) => void;
 }
 
 /** Minimal subscribe + snapshot interface used by React's `useSyncExternalStore`. */
@@ -256,30 +243,7 @@ export interface StateAccessor<T extends object> {
   reset(...paths: DotPaths<T>[]): void;
 }
 
-/** Base params shared by all HTTP verb methods. */
-export interface ApiBaseParams<K extends string> {
-  key?: K;
-  url: string;
-  body?: unknown;
-  headers?: Record<string, string>;
-  onError?: (error: Error) => void;
-}
-
-/** Verb params that store the response at a state path. */
-export type ApiTargetParams<K extends string, P extends string> = ApiBaseParams<K> & { target: P };
-
-/** Verb params with an optional success callback. */
-export type ApiCallbackParams<K extends string, R = unknown> = ApiBaseParams<K> & { onSuccess?: (data: R) => void };
-
-export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-
-/** A single request entry for `api.all`. Each target is independently validated as a valid state path. */
-export type AllRequest<T extends object> = {
-  [P in DotPaths<T>]: { url: string; target: P; method?: HttpMethod; body?: unknown; headers?: Record<string, string>; onError?: (error: Error) => void };
-}[DotPaths<T>];
-
-/** Methods for async operations with automatic status tracking. Accessed via `this.api` inside a `SnapStore` subclass. */
-export interface ApiAccessor<K extends string, T extends object = object> {
+export interface FetchAccessor<K extends string> {
   /**
    * Wrap an async operation with automatic status tracking. When `key` is omitted, no status is tracked.
    * Returns the value from `fn`. When `key` is provided and a newer call supersedes this one
@@ -288,43 +252,6 @@ export interface ApiAccessor<K extends string, T extends object = object> {
    */
   fetch<R = void>(params: { key: K; fn: (isStale: () => boolean) => Promise<R> }): Promise<R | undefined>;
   fetch<R = void>(params: { fn: (isStale: () => boolean) => Promise<R> }): Promise<R>;
-  /**
-   * Run multiple requests in parallel under a single tracked operation.
-   * Each request stores its result at the specified `target` path.
-   * Individual requests can have their own `onError` for per-request fallbacks.
-   * @example await this.api.all({ key: "dashboard", requests: [
-   *   { url: "/api/todos", target: "todos" },
-   *   { url: "/api/stats", target: "stats" },
-   * ]})
-   */
-  all(params: { key?: K; requests: AllRequest<T>[]; onError?: (error: Error) => void }): Promise<void>;
-  /**
-   * Perform a GET request and store the result at a state path.
-   * Pass `fallback` to set the target to a default value on error (suppresses the error).
-   * @example await this.api.get({ url: "/api/todos", target: "todos", fallback: [] })
-   */
-  get<P extends DotPaths<T>>(params: { key?: K; url: string; target: P; fallback?: WriteByPath<T, P>; headers?: Record<string, string>; onError?: (error: Error) => void }): Promise<void>;
-  /**
-   * Perform a GET request with a callback.
-   * @example await this.api.get({ key: "fetch", url: "/api/todos", onSuccess: (data) => ... })
-   */
-  get<R = unknown>(params: { key?: K; url: string; onSuccess?: (data: R) => void; headers?: Record<string, string>; onError?: (error: Error) => void }): Promise<void>;
-  /** @example await this.api.post({ url: "/api/todos", body: { title: "New" }, target: "currentTodo" }) */
-  post<P extends DotPaths<T>>(params: ApiTargetParams<K, P>): Promise<void>;
-  /** @example await this.api.post({ key: "create", url: "/api/todos", body: { title: "New" } }) */
-  post<R = unknown>(params: ApiCallbackParams<K, R>): Promise<void>;
-  /** @example await this.api.put({ url: "/api/todos/1", body: updated, target: "currentTodo" }) */
-  put<P extends DotPaths<T>>(params: ApiTargetParams<K, P>): Promise<void>;
-  /** @example await this.api.put({ key: "update", url: "/api/todos/1", body: updated }) */
-  put<R = unknown>(params: ApiCallbackParams<K, R>): Promise<void>;
-  /** @example await this.api.patch({ url: "/api/todos/1", body: { done: true }, target: "currentTodo" }) */
-  patch<P extends DotPaths<T>>(params: ApiTargetParams<K, P>): Promise<void>;
-  /** @example await this.api.patch({ key: "toggle", url: "/api/todos/1", body: { done: true } }) */
-  patch<R = unknown>(params: ApiCallbackParams<K, R>): Promise<void>;
-  /** @example await this.api.delete({ url: "/api/todos/1", target: "lastDeleted" }) */
-  delete<P extends DotPaths<T>>(params: ApiTargetParams<K, P>): Promise<void>;
-  /** @example await this.api.delete({ key: "remove", url: "/api/todos/1" }) */
-  delete<R = unknown>(params: ApiCallbackParams<K, R>): Promise<void>;
 }
 
 /** Standalone reactive store returned by `createStore()`. */

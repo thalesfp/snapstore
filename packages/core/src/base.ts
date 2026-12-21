@@ -3,10 +3,8 @@ import type {
   StoreOptions,
   Listener,
   Unsubscribe,
-  OperationState,
-  HttpClient,
+  FetchAccessor,
   StateAccessor,
-  ApiAccessor,
   Subscribable,
   DotPaths,
   WriteByPath,
@@ -14,8 +12,7 @@ import type {
 import { createVersionedStore, type VersionedStore } from "./store.js";
 import { storedValue } from "./structural.js";
 import { Operations } from "./operations.js";
-import { createApi, getHttpClient } from "./http.js";
-export { setHttpClient, setDefaultHeaders } from "./http.js";
+import type { OperationOptions, OperationContext, Result, ItemId, Status } from "./operations.js";
 
 export class SnapStore<T extends object, K extends string = string> {
   private _watchers = new Set<Unsubscribe>();
@@ -24,22 +21,25 @@ export class SnapStore<T extends object, K extends string = string> {
   private _operations: Operations<K>;
   private _derived: { path: string; sync: () => void; unsubscribe: Unsubscribe }[] = [];
 
-  private _httpClient: HttpClient | null;
-
-  protected get http(): HttpClient {
-    return this._httpClient ?? getHttpClient();
-  }
-
   protected readonly state: StateAccessor<T>;
-  protected readonly api: ApiAccessor<K, T>;
+  protected readonly api: FetchAccessor<K>;
 
   constructor(initialState: T, options?: StoreOptions) {
     this._store = createVersionedStore(initialState, options);
-    this._httpClient = options?.httpClient ?? null;
 
     const store = this._store;
-    this._operations = new Operations<K>(store.notify);
-    this.api = createApi(store, this._operations, () => this.http);
+    this._operations = new Operations<K>(() => {
+      if (!this.onStatusChange()) store.notify();
+    });
+    this.api = {
+      fetch: async <R>({ key, fn }: { key?: K; fn: (stale: () => boolean) => Promise<R> }) => {
+        const result = await this.run({ key }, async context => {
+          try { return await fn(context.isStale); } catch (error) { return context.fail(error); }
+        });
+        if (result.ok) return result.data;
+        if ("error" in result) throw result.error;
+      },
+    };
 
     this.state = {
       get: store.get,
@@ -54,7 +54,6 @@ export class SnapStore<T extends object, K extends string = string> {
         });
       },
       computed: (deps, fn) => store.computed(deps, fn),
-
       append: (path, ...items) => {
         store.set(path as any, ((prev: any) => [...(prev as any[]), ...items]) as any);
       },
@@ -146,16 +145,26 @@ export class SnapStore<T extends object, K extends string = string> {
   /** Includes status changes even when the state snapshot is unchanged. */
   getRevision = (): number => this._store.getRevision();
 
+  /** Return true if a derived state write already notified subscribers. */
+  protected onStatusChange(): boolean { return false; }
+
+  /** Run an owned action. Use context.fail for expected errors. */
+  protected run<R>(options: OperationOptions<K>, work: (context: OperationContext) => R | Promise<R>): Promise<Result<R>> {
+    return this._operations.run(options, work);
+  }
+
   /** Get the async status of an operation by key. Returns `idle` if never started.
    *  The returned object is frozen and keeps a stable identity until the status
    *  changes, so it is safe to use in `connect()` prop mappings. */
-  getStatus(key: K): OperationState {
-    return this._operations.get(key);
+  getStatus(key: K, itemId?: ItemId): Status {
+    const value = this._operations.get(key, itemId);
+    if (tracking()) track(this._store.subscribe, () => this._operations.get(key, itemId), value);
+    return value;
   }
 
   /** Reset operation status to `idle`. With a key, resets that operation; without, resets all. */
-  resetStatus(key?: K): void {
-    this._operations.reset(key);
+  resetStatus(key?: K, itemId?: ItemId): void {
+    this._operations.reset(key, itemId);
   }
 
   protected watch<V>(selector: () => V, callback: (value: V, previous: V | undefined) => void, options?: WatchOptions): Unsubscribe {
@@ -201,6 +210,7 @@ export class SnapStore<T extends object, K extends string = string> {
     this._store.destroy();
     for (const stop of this._watchers) stop();
     this._watchers.clear();
+    this._operations.destroy();
     for (const { unsubscribe } of this._derived) unsubscribe();
     this._derived.length = 0;
   }

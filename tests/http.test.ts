@@ -1,6 +1,8 @@
+// @vitest-environment node
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { SnapStore, setDefaultHeaders, setHttpClient } from "@snapstore/core";
-import type { ApiAccessor, HttpClient, StateAccessor } from "@snapstore/core";
+import { HttpStore as SnapStore } from "@snapstore/http";
+import type { ApiAccessor, HttpClient } from "@snapstore/http";
+import type { StateAccessor } from "@snapstore/core";
 
 const mockFetch = vi.fn();
 
@@ -43,12 +45,13 @@ class HttpClientStore extends TestStore {
   }
 }
 
-describe("setDefaultHeaders", () => {
+describe("live header provider", () => {
+  let headers: Record<string, string>;
   beforeEach(() => {
     mockFetch.mockReset();
     mockFetch.mockResolvedValue({ ok: true, text: () => Promise.resolve('"ok"') });
     vi.stubGlobal("fetch", mockFetch);
-    setDefaultHeaders({});
+    headers = {};
   });
 
   afterEach(() => {
@@ -56,8 +59,8 @@ describe("setDefaultHeaders", () => {
   });
 
   it("sends default headers on GET requests", async () => {
-    setDefaultHeaders({ Authorization: "Bearer tok" });
-    const store = new TestStore({ data: "" });
+    headers = { Authorization: "Bearer tok" };
+    const store = new TestStore({ data: "" }, { headers: () => headers });
     await store.doGet("/api");
 
     const [, init] = mockFetch.mock.calls[0];
@@ -65,8 +68,8 @@ describe("setDefaultHeaders", () => {
   });
 
   it("sends default headers on POST requests alongside Content-Type", async () => {
-    setDefaultHeaders({ Authorization: "Bearer tok" });
-    const store = new TestStore({ data: "" });
+    headers = { Authorization: "Bearer tok" };
+    const store = new TestStore({ data: "" }, { headers: () => headers });
     await store.doPost("/api", { x: 1 });
 
     const [, init] = mockFetch.mock.calls[0];
@@ -77,8 +80,8 @@ describe("setDefaultHeaders", () => {
   });
 
   it("per-request headers override defaults", async () => {
-    setDefaultHeaders({ Authorization: "Bearer default", "X-Custom": "keep" });
-    const store = new TestStore({ data: "" });
+    headers = { Authorization: "Bearer default", "X-Custom": "keep" };
+    const store = new TestStore({ data: "" }, { headers: () => headers });
     await store.doPost("/api", { x: 1 }, { Authorization: "Bearer override" });
 
     const [, init] = mockFetch.mock.calls[0];
@@ -87,18 +90,18 @@ describe("setDefaultHeaders", () => {
   });
 
   it("allows case-insensitive overrides, including the JSON content type", async () => {
-    setDefaultHeaders({ "X-Flavor": "lime" });
-    const store = new TestStore({ data: "" });
+    headers = { "X-Flavor": "lime" };
+    const store = new TestStore({ data: "" }, { headers: () => headers });
     await store.doPost("/api", {}, { "x-flavor": "vanilla", "content-type": "application/custom" });
-    const headers = new Headers(mockFetch.mock.calls[0][1].headers);
-    expect(headers.get("x-flavor")).toBe("vanilla");
-    expect(headers.get("content-type")).toBe("application/custom");
+    const sent = new Headers(mockFetch.mock.calls[0][1].headers);
+    expect(sent.get("x-flavor")).toBe("vanilla");
+    expect(sent.get("content-type")).toBe("application/custom");
   });
 
   it("clearing default headers removes them", async () => {
-    setDefaultHeaders({ Authorization: "Bearer tok" });
-    setDefaultHeaders({});
-    const store = new TestStore({ data: "" });
+    headers = { Authorization: "Bearer tok" };
+    headers = {};
+    const store = new TestStore({ data: "" }, { headers: () => headers });
     await store.doGet("/api");
 
     const [, init] = mockFetch.mock.calls[0];
@@ -110,7 +113,6 @@ describe("error responses", () => {
   beforeEach(() => {
     mockFetch.mockReset();
     vi.stubGlobal("fetch", mockFetch);
-    setDefaultHeaders({});
   });
 
   afterEach(() => {
@@ -204,11 +206,15 @@ describe("per-store httpClient", () => {
     expect(store.getSnapshot().data).toBe("global");
   });
 
-  it("setHttpClient affects stores created before the call", async () => {
-    const store = new HttpClientStore({ data: "" });
+  it("a live client provider changes only stores using that provider", async () => {
+    let client: HttpClient = { request: vi.fn().mockResolvedValue("original") };
+    const other = new HttpClientStore({ data: "" }, { httpClient: client });
+    const store = new HttpClientStore({ data: "" }, { httpClient: () => client });
     const laterClient: HttpClient = { request: vi.fn().mockResolvedValue("later") };
 
-    setHttpClient(laterClient);
+    client = laterClient;
+    await other.doGet("/api");
+    expect(other.getSnapshot().data).toBe("original");
     await store.doGet("/api");
 
     expect(laterClient.request).toHaveBeenCalledWith("/api", expect.objectContaining({ method: "GET" }));
@@ -375,8 +381,8 @@ describe("api.all", () => {
       { url: "/api/stats", target: "stats" },
     ]});
 
-    expect(mockClient.request).toHaveBeenCalledWith("/api/users", { method: "GET", headers: undefined });
-    expect(mockClient.request).toHaveBeenCalledWith("/api/stats", { method: "GET", headers: undefined });
+    expect(mockClient.request).toHaveBeenCalledWith("/api/users", { signal: expect.any(AbortSignal), method: "GET", headers: undefined });
+    expect(mockClient.request).toHaveBeenCalledWith("/api/stats", { signal: expect.any(AbortSignal), method: "GET", headers: undefined });
   });
 
   it("forwards per-request headers", async () => {
@@ -386,7 +392,7 @@ describe("api.all", () => {
       { url: "/api/users", target: "users", headers: { "X-Custom": "value" } },
     ]});
 
-    expect(mockClient.request).toHaveBeenCalledWith("/api/users", { method: "GET", headers: { "X-Custom": "value" } });
+    expect(mockClient.request).toHaveBeenCalledWith("/api/users", { signal: expect.any(AbortSignal), method: "GET", headers: { "X-Custom": "value" } });
   });
 
   it("calls per-request onError and continues when individual request fails", async () => {
@@ -414,6 +420,7 @@ describe("api.all", () => {
     ]});
 
     expect(mockClient.request).toHaveBeenCalledWith("/api/stats", {
+      signal: expect.any(AbortSignal),
       method: "POST",
       body: { query: "active" },
       headers: undefined,
@@ -539,22 +546,20 @@ describe("onError rethrowing", () => {
   });
 });
 
-describe("setDefaultHeaders with custom client", () => {
-  afterEach(() => {
-    setDefaultHeaders({});
-  });
+describe("header provider with custom client", () => {
 
   it("merges default headers into custom client requests", async () => {
     const customClient: HttpClient = { request: vi.fn().mockResolvedValue("ok") };
-    setDefaultHeaders({ Authorization: "Bearer token" });
+    const headers = () => ({ Authorization: "Bearer token" });
 
     const store = new OpenStore<{ data: string }, "op">(
       { data: "" },
-      { httpClient: customClient },
+      { httpClient: customClient, headers },
     );
     await store.api.get({ url: "/api/data", target: "data" });
 
     expect(customClient.request).toHaveBeenCalledWith("/api/data", {
+      signal: expect.any(AbortSignal),
       method: "GET",
       headers: { Authorization: "Bearer token" },
     });
@@ -562,15 +567,16 @@ describe("setDefaultHeaders with custom client", () => {
 
   it("per-request headers override default headers with custom client", async () => {
     const customClient: HttpClient = { request: vi.fn().mockResolvedValue("ok") };
-    setDefaultHeaders({ Authorization: "Bearer default" });
+    const headers = () => ({ Authorization: "Bearer default" });
 
     const store = new OpenStore<{ data: string }, "op">(
       { data: "" },
-      { httpClient: customClient },
+      { httpClient: customClient, headers },
     );
     await store.api.get({ url: "/api/data", target: "data", headers: { Authorization: "Bearer override" } });
 
     expect(customClient.request).toHaveBeenCalledWith("/api/data", {
+      signal: expect.any(AbortSignal),
       method: "GET",
       headers: { Authorization: "Bearer override" },
     });
@@ -692,8 +698,8 @@ describe("take-latest guards state mutations", () => {
     };
     const store = new RaceStore({ name: "", items: [] }, { httpClient: mockClient });
 
-    const oldCall = store.api.post({ key: "op", url: "/api/name", body: {}, target: "name" });
-    const newCall = store.api.post({ key: "op", url: "/api/name", body: {}, target: "name" });
+    const oldCall = store.api.post({ key: "op", strategy: "latest", url: "/api/name", body: {}, target: "name" });
+    const newCall = store.api.post({ key: "op", strategy: "latest", url: "/api/name", body: {}, target: "name" });
 
     resolveNew("new-value");
     await newCall;
@@ -825,14 +831,10 @@ describe("request and notification failures", () => {
 
   it("merges header names case-insensitively for custom clients", async () => {
     const { request, client } = createMockClient();
-    const store = new OpenStore({ value: 1 }, { httpClient: client });
-    setDefaultHeaders({ "X-Flavor": "lime" });
-    try {
-      await store.api.get({ url: "/n", headers: { "x-flavor": "vanilla" } });
-      expect(request.mock.calls[0][1].headers).toEqual({ "x-flavor": "vanilla" });
-    } finally {
-      setDefaultHeaders({});
-    }
+    const headers = () => ({ "X-Flavor": "lime" });
+    const store = new OpenStore({ value: 1 }, { httpClient: client, headers });
+    await store.api.get({ url: "/n", headers: { "x-flavor": "vanilla" } });
+    expect(request.mock.calls[0][1].headers).toEqual({ "x-flavor": "vanilla" });
   });
 });
 

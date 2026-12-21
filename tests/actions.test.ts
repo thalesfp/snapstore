@@ -1,0 +1,93 @@
+// @vitest-environment node
+import { expect, it, vi } from "vitest";
+import { SnapStore, type OperationOptions, type OperationContext } from "@snapstore/core";
+import { HttpStore, createHttpClient } from "@snapstore/http";
+
+type Key = "save" | "read";
+class Actions extends SnapStore<{ value: number }, Key> {
+  call(options: OperationOptions<Key>, work: (ctx: OperationContext) => Promise<number> | number) {
+    return this.run(options, work);
+  }
+  set(value: number) { this.state.set("value", value); }
+}
+
+it("counts failed and pending calls separately and releases only the retried item", async () => {
+  const store = new Actions({ value: 0 });
+  const pending = new Promise<number>(() => {});
+  const calls = [1, 2, 3, 4, 5].map(itemId => store.call({ key: "save", itemId },
+    ctx => itemId > 3 ? pending : itemId === 3 ? ctx.fail("offline") : itemId));
+  await Promise.all(calls.slice(0, 3));
+  expect(store.getStatus("save")).toMatchObject({ pendingCount: 2, errorCount: 1, isLoading: true, hasErrors: true });
+  const fourth = store.getStatus("save", 4);
+  expect(store.getStatus("save", 3).error).toBe("offline");
+  await store.call({ key: "save", itemId: 3 }, () => 3);
+  expect(store.getStatus("save").hasErrors).toBe(false);
+  store.resetStatus("save", 5);
+  expect(store.getStatus("save", 4)).toBe(fourth);
+  expect(store.getStatus("save").pendingCount).toBe(1);
+  store.destroy();
+  for (const call of calls.slice(3)) expect(await call).toEqual({ ok: false, reason: "cancelled" });
+});
+
+it("isolates keys and instances, guards async commits and aborts unkeyed work", async () => {
+  const a = new Actions({ value: 0 });
+  const b = new Actions({ value: 0 });
+  const work = async (ctx: OperationContext) => {
+    await Promise.resolve();
+    ctx.commit(() => a.set(9));
+    return 9;
+  };
+  const first = a.call({ key: "read" }, work);
+  const newer = a.call({ key: "read" }, () => 1);
+  const other = b.call({ key: "read" }, () => 2);
+  const different = a.call({ key: "save" }, () => 3);
+  expect(await first).toEqual({ ok: false, reason: "superseded" });
+  expect(await Promise.all([newer, other, different])).toEqual([1, 2, 3].map(data => ({ ok: true, data })));
+  expect(a.getSnapshot().value).toBe(0);
+  const abort = vi.fn(() => a.set(10));
+  const late = a.call({}, ctx => { ctx.signal.addEventListener("abort", abort); return work(ctx); });
+  a.destroy();
+  expect(await late).toEqual({ ok: false, reason: "cancelled" });
+  expect(abort).toHaveBeenCalledOnce();
+  expect(a.getSnapshot().value).toBe(0);
+});
+
+it("a programming failure releases queued work without a visible error", async () => {
+  const store = new Actions({ value: 0 });
+  const options = { key: "save", strategy: "queue" } as const;
+  const bug = Error("programming");
+  const failed = store.call(options, async () => { throw bug; });
+  const next = store.call(options, () => 8);
+  await expect(failed).rejects.toBe(bug);
+  expect(await next).toEqual({ ok: true, data: 8 });
+  expect(store.getStatus("save").error).toBeNull();
+});
+
+it("an item reset cancels queued and active work before it can start again", async () => {
+  const store = new Actions({ value: 0 });
+  const options = { key: "save", itemId: 2, strategy: "queue" } as const;
+  const next = vi.fn(() => 2);
+  const calls = [store.call(options, () => 1), store.call(options, next)];
+  store.resetStatus("save", 2);
+  for (const call of calls) expect(await call).toEqual({ ok: false, reason: "cancelled" });
+  expect(next).not.toHaveBeenCalled();
+  expect(store.getStatus("save").status.isIdle).toBe(true);
+});
+
+it("parallel mutations each return their own result and use application-local headers", async () => {
+  const request = vi.fn().mockRejectedValueOnce(Error("lost")).mockResolvedValueOnce(42).mockResolvedValueOnce(43);
+  const scoped = (name: string) => createHttpClient({ httpClient: { request }, headers: () => ({ name }) });
+  class Client extends HttpStore<object, "write"> {
+    save() { return this.request<number>({ key: "write", method: "POST", url: "/" }); }
+  }
+  const a = new Client({}, { httpClient: scoped("A") });
+  const b = new Client({}, { httpClient: scoped("B") });
+  const calls = [a.save(), b.save(), a.save()];
+  expect(a.getStatus("write").pendingCount).toBe(2);
+  expect(await Promise.all(calls)).toEqual([
+    { ok: false, error: Error("lost") }, { ok: true, data: 42 }, { ok: true, data: 43 },
+  ]);
+  expect(request.mock.calls.map(([, init]) => init.headers.name)).toEqual(["A", "B", "A"]);
+  expect(a.getStatus("write").errorCount).toBe(1);
+  expect(b.getStatus("write").errorCount).toBe(0);
+});

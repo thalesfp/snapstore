@@ -1,11 +1,13 @@
 export { computed, watch, type WatchOptions } from "./reactivity.js";
 export { createStore } from "./store.js";
 export { SubscriptionTrie } from "./trie.js";
-export { SnapStore, setHttpClient, setDefaultHeaders } from "./base.js";
+export { SnapStore } from "./base.js";
 export { asyncStatus } from "./types.js";
 export { storedValue } from "./structural.js";
 export { shallowEqual } from "./shallow-equal.js";
 export type {
+  DeepReadonly,
+  Snapshot,
   RawStore,
   StoreOptions,
   Path,
@@ -20,9 +22,8 @@ export type {
   AsyncStatus,
   AsyncStatusValue,
   Subscribable,
-  HttpClient,
-  HttpRequestInit,
-  ApiRequestOptions,
   StateAccessor,
-  ApiAccessor,
+  FetchAccessor,
+  WriteByPath,
 } from "./types.js";
+export type { OperationContext, OperationOptions, Result, Strategy, ItemId, Status } from "./operations.js";

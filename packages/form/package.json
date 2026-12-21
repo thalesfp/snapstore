@@ -1,6 +1,6 @@
 {
   "name": "@snapstore/form",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Zod-powered form stores for Snapstore with validation and submit lifecycle",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -48,8 +48,8 @@
     "validation"
   ],
   "dependencies": {
-    "@snapstore/core": "^0.11.0",
-    "@snapstore/react": "^0.11.0"
+    "@snapstore/core": "^0.12.0",
+    "@snapstore/react": "^0.12.0"
   },
   "peerDependencies": {
     "react": ">=18.0.0",

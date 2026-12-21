@@ -1,0 +1,76 @@
+// @vitest-environment node
+import { it, expect, vi } from "vitest";
+import { HttpStore as SnapStore, type ApiAccessor } from "@snapstore/http";
+
+class Probe extends SnapStore<{ value: number }> {
+  declare readonly api: ApiAccessor<string, { value: number }>;
+}
+
+for (const key of [undefined, "save"]) {
+  it.each([true, false])(`destroy blocks all late effects for key ${key}, success %s`, async ok => {
+    const calls: Promise<unknown>[] = [];
+    const callbacks = vi.fn();
+    const request = vi.fn();
+    const store = new Probe({ value: 0 }, { httpClient: { request } });
+    for (const kind of ["get", "post", "batch", "target"] as const) {
+      const label = key && key + kind;
+      request.mockReturnValueOnce(new Promise((resolve, reject) => {
+        queueMicrotask(() => ok ? resolve(1) : reject(Error("late")));
+      }));
+      const params = { key: label, url: "/", onError: callbacks, onSuccess: callbacks };
+      calls.push(kind === "batch" ? store.api.all({ key: label, requests: [
+        { url: "/", target: "value", onError: callbacks },
+      ] }) : kind === "target" ? store.api.get({ ...params, target: "value", fallback: 2 })
+        : kind === "get" ? store.api.get(params) : store.api.post(params));
+    }
+    const revision = store.getRevision();
+    store.destroy();
+    store.destroy();
+    await Promise.all(calls);
+    expect(store.getRevision()).toBe(revision);
+    expect(store.getSnapshot().value).toBe(0);
+    expect(callbacks).not.toHaveBeenCalled();
+    expect(request.mock.calls.every(([, init]) => init.signal?.aborted)).toBe(true);
+  });
+}
+
+it("handles destruction during the initial notification", async () => {
+  const request = vi.fn();
+  const store = new Probe({ value: 0 }, { httpClient: { request } });
+  store.subscribe(() => store.destroy());
+  await store.api.get({ key: "load", url: "/" });
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("propagates user errors without calling the transport error handler", async () => {
+  const onError = vi.fn();
+  const bug = new TypeError("bug");
+  const request = vi.fn().mockResolvedValueOnce(1).mockRejectedValueOnce(Error("offline"));
+  const store = new Probe({ value: 0 }, { httpClient: { request } });
+  await expect(store.api.post({ key: "x", url: "/", onSuccess: () => { throw bug; }, onError })).rejects.toBe(bug);
+  expect(store.getStatus("x").error).toBeNull();
+  await expect(store.api.all({ requests: [
+    { url: "/", target: "value", onError: () => { throw bug; } },
+  ], onError })).rejects.toBe(bug);
+  expect(onError).not.toHaveBeenCalled();
+});
+
+it("propagates an asynchronous callback failure exactly once", async () => {
+  const onError = vi.fn();
+  const request = vi.fn().mockResolvedValue(1);
+  const bug = Error("async callback");
+  const store = new Probe({ value: 0 }, { httpClient: { request } });
+  await expect(store.api.get({
+    key: "load", url: "/", onError,
+    onSuccess: async () => { await Promise.resolve(); throw bug; },
+  })).rejects.toBe(bug);
+  expect(onError).not.toHaveBeenCalled();
+  expect(store.getStatus("load").error).toBeNull();
+});
+
+it("a new mutation after disposal does not dispatch", async () => {
+  const store = new Probe({ value: 0 });
+  store.destroy();
+  await expect(store.api.post({ url: "/", target: "value" })).resolves.toBeUndefined();
+  expect(store.getSnapshot().value).toBe(0);
+});

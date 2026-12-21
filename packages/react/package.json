@@ -1,6 +1,6 @@
 {
   "name": "@snapstore/react",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "React integration for Snapstore: connect() and scoped stores",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -48,8 +48,8 @@
     "hooks"
   ],
   "dependencies": {
-    "@snapstore/core": "^0.11.0",
-    "@snapstore/url": "^0.11.0"
+    "@snapstore/core": "^0.12.0",
+    "@snapstore/url": "^0.12.0"
   },
   "peerDependencies": {
     "react": ">=18.0.0"

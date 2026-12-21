@@ -10,6 +10,7 @@ export default defineConfig({
     dedupe: ["react", "react-dom"],
     alias: {
       '@snapstore/core': path.join(root, 'packages/core/dist/index.js'),
+      '@snapstore/http': path.join(root, 'packages/http/dist/index.js'),
       '@snapstore/url': path.join(root, 'packages/url/dist/index.js'),
       '@snapstore/react': path.join(root, 'packages/react/dist/index.js'),
       '@snapstore/form': path.join(root, 'packages/form/dist/index.js'),

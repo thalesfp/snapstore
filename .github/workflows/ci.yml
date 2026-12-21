@@ -31,7 +31,7 @@ jobs:
         run: npm run verify
       - name: Check individual release recipes without publishing
         run: |
-          for package in core url react form; do
+          for package in core http url react form; do
             make -n "publish-$package" | grep -Fx "cd packages/$package && npm publish"
           done
       - name: Build and test the example against the compiled packages

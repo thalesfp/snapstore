@@ -5,6 +5,7 @@
     "types": ["vitest/globals"],
     "paths": {
       "@snapstore/core": ["./packages/core/src/index.ts"],
+      "@snapstore/http": ["./packages/http/src/index.ts"],
       "@snapstore/url": ["./packages/url/src/index.ts"],
       "@snapstore/react": ["./packages/react/src/index.ts"],
       "@snapstore/form": ["./packages/form/src/index.ts"]

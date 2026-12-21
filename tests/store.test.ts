@@ -1,6 +1,8 @@
+// @vitest-environment node
 import { describe, it, expect, vi } from "vitest";
 import { createStore, shallowEqual } from "@snapstore/core";
-import { SnapStore, setHttpClient } from "@snapstore/core";
+import { SnapStore } from "@snapstore/core";
+import { createHttpClient } from "@snapstore/http";
 
 describe("Store", () => {
   it("reads initial state", () => {
@@ -311,9 +313,9 @@ describe("reset", () => {
   });
 });
 
-describe("setHttpClient export", () => {
-  it("is exported as a function from core entrypoint", () => {
-    expect(typeof setHttpClient).toBe("function");
+describe("createHttpClient export", () => {
+  it("is exported as a function from HTTP entrypoint", () => {
+    expect(typeof createHttpClient).toBe("function");
   });
 });
 

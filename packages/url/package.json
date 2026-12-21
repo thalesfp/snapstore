@@ -1,6 +1,6 @@
 {
   "name": "@snapstore/url",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Reactive URL search-param stores for Snapstore",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -47,7 +47,7 @@
     "reactive"
   ],
   "dependencies": {
-    "@snapstore/core": "^0.11.0",
+    "@snapstore/core": "^0.12.0",
     "qs": "^6.15.0"
   }
 }

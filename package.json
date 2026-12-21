@@ -1,6 +1,6 @@
 {
   "name": "snapstate",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "description": "State management for React - testable, extensible, predictable class-based stores",
@@ -8,7 +8,7 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w @snapstore/core -w @snapstore/url -w @snapstore/react -w @snapstore/form",
+    "build": "npm run build -w @snapstore/core -w @snapstore/http -w @snapstore/url -w @snapstore/react -w @snapstore/form",
     "typecheck": "tsc --noEmit",
     "test:types": "tsc -p type-tests",
     "test": "vitest run",
