@@ -1,10 +1,25 @@
 import { expect, test, type Page } from "@playwright/test";
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 
 async function start(page: Page) {
   await page.goto("./");
   await page.getByRole("button", { name: "Open demo" }).click();
   await expect(page.locator(".todo-item")).toHaveCount(3);
 }
+
+test("the served demo matches the tested artifact and opens @deployment", async ({ request, page }) => {
+  // A stale Pages deployment can have the correct asset prefix and return 200.
+  for (const entry of readdirSync("dist", { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    const file = relative("dist", path).split(sep).join("/");
+    const response = await request.get(file === "index.html" ? "./" : file);
+    expect(response.status(), file).toBe(200);
+    expect((await response.body()).equals(readFileSync(path)), `Mismatched deployment file: ${file}`).toBe(true);
+  }
+  await start(page);
+});
 
 test("an immediate refresh keeps the last toggle", async ({ page }) => {
   await start(page);

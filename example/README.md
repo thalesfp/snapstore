@@ -59,7 +59,7 @@ npm run build:demo
 npm run preview -- --base=/snapstore/
 ```
 
-To test the build, stop the preview and run `npm run test:demo` with the Playwright browsers installed. CI tests the static build on pull requests. After all jobs pass on `main`, GitHub Pages publishes the tested contents of `example/dist`.
+To test the build, stop the preview and run `npm run test:demo` with the Playwright browsers installed. CI tests the static build on pull requests. On `main`, GitHub Pages publishes the tested contents of `example/dist`. CI then compares each public file with the uploaded artifact and opens the demo in Chromium.
 
 ## Project Structure
 

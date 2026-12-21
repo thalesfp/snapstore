@@ -92,9 +92,31 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
-      - name: Verify the public demo URL from the README
+
+  verify-demo:
+    needs: deploy-demo
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: example/package-lock.json
+      - uses: actions/download-artifact@v5
+        with:
+          name: github-pages
+          path: pages
+      - name: Compare the public site with the tested files and open it in Chromium
+        working-directory: example
+        timeout-minutes: 6
+        env:
+          DEMO_URL: https://thalesfp.github.io/snapstore/
         run: |
-          curl --fail --silent --show-error --location --max-time 20 \
-            --retry 5 --retry-delay 5 --retry-all-errors \
-            https://thalesfp.github.io/snapstore/ -o demo.html
-          grep -Fq 'src="/snapstore/assets/' demo.html
+          mkdir -p dist
+          tar -xf ../pages/artifact.tar -C dist
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:demo -- --project=chromium --grep @deployment
