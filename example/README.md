@@ -2,6 +2,8 @@
 
 This example app demonstrates how Snapstore fits together in a small React application with auth, todos, forms, scoped detail views, and URL-backed filters.
 
+[Open the live demo](https://thales.me/snapstore/). Choose **Open demo** to start without an account. Your tasks and profile stay in this tab through reloads. **Reset demo** restores the sample data.
+
 ## What It Shows
 
 - Shared app-level stores for auth, account data, and todos
@@ -42,6 +44,20 @@ npm test
 npm run test:e2e
 ```
 
+## GitHub Pages
+
+The public demo runs the same todo handlers in the browser. It uses session storage and hash routes so task links work after a refresh. The local app still uses the Node server and its login form.
+
+After the root build and example install, run these commands in `example/`.
+
+```bash
+npm run build:demo
+npm run test:demo
+npm run preview -- --base=/snapstore/
+```
+
+CI tests the static build on pull requests. After all jobs pass on `main`, GitHub Pages publishes the tested contents of `example/dist`.
+
 ## Project Structure
 
 - `src/app/App.tsx`: App shell and route composition
@@ -51,6 +67,8 @@ npm run test:e2e
 - `src/features/account/`: Profile form/store flow
 - `src/app/createStores.ts` creates isolated clients, live authorization headers and filter synchronization
 - `server/index.ts`: Local Hono mock API used during development and e2e tests
+- `shared/todos.ts`: Todo routes shared by both versions
+- `src/demo/`: Browser-only transport, reset control and demo welcome screen
 - `e2e/`: Playwright coverage for auth, todos, detail views, and account flows
 
 ## Demo Credentials

@@ -5,9 +5,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
+    permissions:
+      contents: read
     # Playwright 1.58 cannot install Chromium on Ubuntu 26.04.
     runs-on: ubuntu-24.04
     strategy:
@@ -64,3 +67,28 @@ jobs:
         if: matrix.node-version >= 24
         working-directory: example
         run: npm run test:e2e -- --project=chromium
+      - name: Build and test the static demo
+        if: matrix.node-version == 24
+        working-directory: example
+        run: |
+          npm run build:demo
+          npm run test:demo -- --project=chromium
+      - uses: actions/upload-pages-artifact@v5
+        if: matrix.node-version == 24 && github.ref == 'refs/heads/main'
+        with:
+          path: example/dist
+
+  deploy-demo:
+    if: github.ref == 'refs/heads/main' && github.repository == 'thalesfp/snapstore'
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency: github-pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
