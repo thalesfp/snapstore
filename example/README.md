@@ -13,15 +13,16 @@ This example app demonstrates how Snapstore fits together in a small React appli
 
 ## Run It
 
-From the repository root:
+Start in the repository root.
 
 ```bash
+npm ci
 npm run build
 npm run example:install
 npm run example:dev
 ```
 
-The example imports the built library output from `../packages/*/dist`, so rebuilding the library is the right first step after changing Snapstore itself.
+The root install links the local packages. The example uses their package exports, so run `npm run build` from the root after editing the library.
 
 ## Test It
 
