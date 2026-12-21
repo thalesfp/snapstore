@@ -16,7 +16,7 @@ export class TodoStore extends HttpStore<TodoState, TodoOp> {
 
   constructor(options?: HttpOptions, account?: () => string | null | undefined) {
     super({ todos: [], filter: "all" }, options);
-    if (account) this.watch(account, (id, previous) => {
+    if (account) this.state.watch(account, (id, previous) => {
       // A restoring session (null) may already have loaded its list.
       // Only leaving it or changing a known owner retires pending work.
       if (previous === undefined || (previous === null && id !== undefined)) return;

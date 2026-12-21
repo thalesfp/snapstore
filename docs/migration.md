@@ -19,6 +19,8 @@ This alpha changes package boundaries and some defaults. Upgrade the Snapstore p
 
 The React subclass still supports instance `connect` and static `scoped`. For new code, use [standalone connections](./react-integration.md). Core retains explicit `state.computed(deps, fn)`, `derive` and `api.fetch`. Keyed `api.fetch` still resolves to `undefined` when superseded. Cancelling unkeyed work rejects with `AbortError` so a successful result keeps its declared type. Rejections from the supplied function retain their original value. HTTP verb methods and `api.all` are available on `HttpStore` and retain void promises and handled errors. Unhandled request failures still reject there. Errors thrown from callbacks now propagate separately.
 
+Existing actions named `run`, `watch` or `onStatusChange` keep their names. Use `this.api.run` for scheduled work and `this.state.watch` for observers that stop when the store is destroyed.
+
 Subclasses can still call `this.syncSubmitStatus(key)` before `this.api.fetch`. For an already validated draft, `this.runSubmission(key, handler)` binds the status and returns the typed result in one step.
 
 The legacy `submit` returns `undefined` for invalid or duplicate submissions and rejects handler failures. `submitResult` returns a promise for every call. See [form submission](./forms.md#submission) and [async outcomes](./async-http.md).

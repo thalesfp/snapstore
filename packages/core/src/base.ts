@@ -1,4 +1,4 @@
-import { track, tracking, watch, type WatchOptions } from "./reactivity.js";
+import { track, tracking, watch } from "./reactivity.js";
 import type {
   Snapshot,
   DeepReadonly,
@@ -24,14 +24,17 @@ export class SnapStore<T extends object, K extends string = string> {
   private _derived: { path: string; sync: () => void; unsubscribe: Unsubscribe }[] = [];
 
   protected readonly state: StateAccessor<T>;
-  protected readonly api: FetchAccessor<K>;
+  protected readonly api: FetchAccessor<K> & {
+    /** Return true if a derived state write already notified subscribers. */
+    onStatusChange?: () => boolean;
+  };
 
   constructor(initialState: T, options?: StoreOptions) {
     this._store = createVersionedStore(initialState, options);
 
     const store = this._store;
     this._operations = new Operations<K>(() => {
-      if (!this.onStatusChange()) store.notify();
+      if (!this.api.onStatusChange?.()) store.notify();
     });
     this.api = {
       run: (options, work) => this._operations.run(options, work),
@@ -69,6 +72,16 @@ export class SnapStore<T extends object, K extends string = string> {
         });
       },
       computed: (deps, fn) => store.computed(deps, fn),
+      watch: (selector, callback, options) => {
+        if (this._destroyed) return () => {};
+        const stop = watch(selector, callback, options);
+        if (this._destroyed) stop();
+        else this._watchers.add(stop);
+        return () => {
+          this._watchers.delete(stop);
+          stop();
+        };
+      },
       append: (path, ...items) => {
         store.set(path as any, ((prev: any) => [...(prev as any[]), ...items]) as any);
       },
@@ -160,9 +173,6 @@ export class SnapStore<T extends object, K extends string = string> {
   /** Includes status changes even when the state snapshot is unchanged. */
   getRevision = (): number => this._store.getRevision();
 
-  /** Return true if a derived state write already notified subscribers. */
-  protected onStatusChange(): boolean { return false; }
-
   /** Get the async status of an operation by key. Returns `idle` if never started.
    *  The returned object is frozen and keeps a stable identity until the status
    *  changes, so it is safe to use in `connect()` prop mappings. */
@@ -175,17 +185,6 @@ export class SnapStore<T extends object, K extends string = string> {
   /** Reset operation status to `idle`. With a key, resets that operation; without, resets all. */
   resetStatus(key?: K, itemId?: ItemId): void {
     this._operations.reset(key, itemId);
-  }
-
-  protected watch<V>(selector: () => V, callback: (value: V, previous: V | undefined) => void, options?: WatchOptions): Unsubscribe {
-    if (this._destroyed) return () => {};
-    const stop = watch(selector, callback, options);
-    if (this._destroyed) stop();
-    else this._watchers.add(stop);
-    return () => {
-      this._watchers.delete(stop);
-      stop();
-    };
   }
 
   /** Keep a local state key in sync with a value selected from an external store. Cleaned up on `destroy()`. */

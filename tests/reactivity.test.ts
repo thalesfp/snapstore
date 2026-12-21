@@ -7,7 +7,7 @@ class Permissions extends SnapStore<{ admin: boolean; id: boolean }> {
   get id() { return this.state.get("id"); }
   flip(key: "admin" | "id") { this.state.set(key, previous => !previous); }
   observe(selector: () => boolean, cb: (value: boolean) => void) {
-    return this.watch(selector, cb, { immediate: true });
+    return this.state.watch(selector, cb, { immediate: true });
   }
 }
 

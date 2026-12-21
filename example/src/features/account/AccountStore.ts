@@ -49,7 +49,7 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
       return;
     }
     this.setInitialValues({ name: "", email: "", notifications: false, theme: "system" });
-    this.stopLoading = this.watch(() => this.auth.user, user => {
+    this.stopLoading = this.state.watch(() => this.auth.user, user => {
       if (!user) return;
       this.stopLoading?.();
       this.stopLoading = undefined;

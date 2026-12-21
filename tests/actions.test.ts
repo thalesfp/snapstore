@@ -121,15 +121,23 @@ it("handles validation, expected failure, duplicate, retry and reset in a plain 
 });
 
 class Job extends SnapStore<object> {
-  // A public action named run worked before the scheduler was introduced.
+  // None of these application actions should be called by core.
+  watch(id: string) { return id; }
+  onStatusChange = vi.fn((id: string) => id);
   run() { return this.api.fetch({ key: "job", fn: async () => 123 }); }
   load(fn: () => Promise<string>, keyed: boolean): Promise<string | undefined> {
     return keyed ? this.api.fetch({ key: "job", fn }) : this.api.fetch({ fn });
   }
 }
 
-it("does not dispatch legacy fetch through a subclass run action", async () => {
-  await expect(new Job({}).run()).resolves.toBe(123);
+it("keeps run, watch and onStatusChange available to existing subclasses", async () => {
+  const store = new Job({}, { autoBatch: false });
+  const listener = vi.fn();
+  store.subscribe(listener);
+  expect(store.watch("123")).toBe("123");
+  await expect(store.run()).resolves.toBe(123);
+  expect(store.onStatusChange).not.toHaveBeenCalled();
+  expect(listener).toHaveBeenCalledTimes(2);
 });
 
 it.each(["reset", "destroy"] as const)("rejects cancelled unkeyed fetch on %s", async action => {

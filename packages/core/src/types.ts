@@ -135,6 +135,8 @@ export interface Subscribable<T extends object> {
 
 /** Methods for reading and writing store state. Accessed via `this.state` inside a `SnapStore` subclass. */
 export interface StateAccessor<T extends object> {
+  /** Watch a selector until explicitly stopped or this store is destroyed. */
+  watch: typeof import("./reactivity.js").watch;
   /** Return the full state object. */
   get(): Snapshot<T>;
   /**

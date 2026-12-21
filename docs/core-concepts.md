@@ -135,7 +135,7 @@ import { computed, SnapStore } from "@snapstore/core";
 class Access extends SnapStore<{ ownerId: string }> {
   constructor(private auth: AuthStore) {
     super({ ownerId: "" });
-    this.watch(() => auth.userId, id => this.loadOwner(id), { immediate: true });
+    this.state.watch(() => auth.userId, id => this.loadOwner(id), { immediate: true });
   }
 
   canEdit = computed(() => this.auth.isAdmin || this.auth.userId === this.state.get("ownerId"));
@@ -144,7 +144,7 @@ class Access extends SnapStore<{ ownerId: string }> {
 
 Here `AuthStore` supplies the user and admin getters, and `loadOwner` is an application action. While the user is an admin, neither ID is needed. Tracking switches back when admin access ends. Plain getters remain ordinary JavaScript.
 
-A watcher compares selector values with `Object.is`. Only synchronous selector reads become dependencies. The callback receives the current and previous values. Use `immediate` to run at registration too. The returned function stops the watcher. `this.watch` also stops on store destruction. Call the disposer yourself when using the standalone `watch` function. Keep selectors pure and guard against feedback loops.
+A watcher compares selector values with `Object.is`. Only synchronous selector reads become dependencies. The callback receives the current and previous values. Use `immediate` to run at registration too. The returned function stops the watcher. `this.state.watch` also stops on store destruction. Call the disposer yourself when using the standalone `watch` function. Keep selectors pure and guard against feedback loops.
 
 ### Explicit dependencies
 

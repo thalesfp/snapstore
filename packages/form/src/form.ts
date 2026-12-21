@@ -107,6 +107,13 @@ export class FormStore<
     this.formConfig = {
       validationMode: config?.validationMode ?? "onSubmit",
     };
+    this.api.onStatusChange = () => {
+      if (this.submitKey === undefined) return false;
+      const status = this.getStatus(this.submitKey);
+      if (this.state.get("submitStatus") === status) return false;
+      this.state.batch(() => this.state.set("submitStatus", status));
+      return true;
+    };
   }
 
   /** Current form values. */
@@ -366,16 +373,5 @@ export class FormStore<
     }).then(result => {
       if (!result.ok && "error" in result) throw result.error;
     });
-  }
-
-  protected override onStatusChange() {
-    if (this.submitKey !== undefined) {
-      const status = this.getStatus(this.submitKey);
-      if (this.state.get("submitStatus") !== status) {
-        this.state.batch(() => this.state.set("submitStatus", status));
-        return true;
-      }
-    }
-    return false;
   }
 }

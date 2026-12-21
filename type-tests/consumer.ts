@@ -117,6 +117,8 @@ class List extends CoreStore<Entries> {
     // @ts-expect-error The inner elements still need to be strings.
     this.state.set("items", [{ tags: [123] }]);
   }
+  watch(id: number) { return id; }
+  onStatusChange(name: string) { return name; }
   run(): Promise<number | undefined> {
     return this.api.fetch({ key: "load", fn: async () => 42 });
   }

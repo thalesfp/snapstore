@@ -65,7 +65,7 @@ For an admin, the calculation reads only `isAdmin`. When admin access ends, it s
 By default, `watch(selector, callback)` records the initial value and runs the callback only when the selected value changes. Add `{ immediate: true }` to also run it once at registration with the current value.
 
 ```ts
-this.watch(
+this.state.watch(
   () => this.auth.userId,
   id => this.loadTodos(id),
   { immediate: true }
