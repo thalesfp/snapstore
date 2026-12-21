@@ -64,7 +64,7 @@ The third constructor argument sets when field validation runs:
 
 | Mode | Behavior | Choose it when |
 | --- | --- | --- |
-| `onSubmit` (default) | Validate only when `submit()` runs | Short forms; least noisy |
+| `onSubmit` (default) | Validate on submission with `submitResult()` or `submit()` | Short forms |
 | `onBlur` | Validate a field when it loses focus | Most forms; errors appear once the user finishes a field |
 | `onChange` | Validate on every change | Live feedback such as password strength |
 
@@ -121,7 +121,7 @@ form.setError("email", "Already taken");  // append a manual error
 form.clearErrors();
 ```
 
-Blank numeric inputs yield `undefined` for optional fields, `null` for nullable fields and `NaN` for required numbers. Spread all registration props on each radio so the group has a shared name and the initial selection is visible. Clearing a file input drops its previous selection.
+Blank numeric inputs yield `undefined` for optional fields, `null` for nullable fields and `NaN` for required numbers. Spread all registration props on each radio so the group has a shared name and the initial selection is visible. Clearing a file input drops its previous selection. A single file field clears to `null` when initialized with `null` or declared nullable, otherwise to `undefined`. Use `.nullable()` to express that choice explicitly. Snapstore inspects the input schema without running refinements or transforms.
 
 ## Dirty Tracking
 
@@ -136,7 +136,7 @@ Comparison is aware of `Date` objects and arrays, so a date field is not dirty j
 
 `submitResult(key, handler)` validates and returns a typed [result](./async-http.md). Invalid input returns the schema error without sending a request and clears previous success. The form tracks field and pathless validation errors separately from expected operation errors. The same key ignores duplicates by default. Pass `"latest"` as the third argument for intentional replacement.
 
-The handler receives parsed output and the operation context. After awaiting work, guard writes with `ctx.commit`. Use `ctx.fail` to mark a transport failure. Unexpected throws reject. The most recent submission attempt owns the snapshot’s `submitStatus`. An invalid replacement clears this feedback, while an earlier in-flight save still reports its own outcome under `getStatus(key)`. `getStatus(key)` exposes each operation independently.
+The handler receives parsed output and the operation context. After awaiting work, guard writes with `ctx.commit`. Use `ctx.fail` to mark a transport failure. Unexpected throws reject. The most recent submission attempt owns the snapshot’s `submitStatus`. An invalid replacement clears this feedback, while an earlier in-flight save still reports its own outcome under `getStatus(key)`.
 
 The compatibility `submit(key, handler)` returns `undefined` on invalid or duplicate submission. Otherwise it returns a void promise that rejects on handler failure.
 

@@ -156,3 +156,59 @@ it("keeps the replacement input bound when an older ref detaches", () => {
   replacement.value = "detached";
   expect(form.getValue("a")).toBe("new");
 });
+
+it("respects wrapper order when reading blank numbers without evaluating defaults", () => {
+  const fallback = vi.fn(() => 9);
+  const schema = z.object({
+    required: z.coerce.number().optional().nonoptional(),
+    optional: z.number().nonoptional().optional(),
+    nullable: z.number().nullable().transform(value => value ?? 5),
+    defaulted: z.number().default(fallback).readonly(),
+  });
+  const form = new SnapFormStore(schema, { required: 1, optional: 2, nullable: 3, defaulted: 4 });
+  for (const field of ["required", "optional", "nullable", "defaulted"] as const) {
+    const input = document.createElement("input");
+    input.type = "number";
+    form.register(field).ref(input);
+  }
+  expect(form.getValues()).toStrictEqual({
+    required: NaN, optional: undefined, nullable: null, defaulted: undefined,
+  });
+  expect(fallback).not.toHaveBeenCalled();
+});
+
+it("uses the array input schema for an empty multi-select and existing values otherwise", () => {
+  const field = z.array(z.number().transform(String)).optional().readonly();
+  const form = new SnapFormStore(z.object({ ids: field, labels: z.array(z.coerce.number()) }),
+    { ids: [], labels: ["1"] });
+  for (const key of ["ids", "labels"] as const) {
+    const select = document.createElement("select");
+    select.multiple = true;
+    select.add(new Option("Two", "2"));
+    form.register(key).ref(select);
+    select.options[0].selected = true;
+  }
+  expect(form.getValues()).toEqual({ ids: [2], labels: ["2"] });
+  expect(form.validate()).toEqual({ ids: ["2"], labels: [2] });
+});
+
+it("clears file inputs using declared nullability without running validation", () => {
+  const check = vi.fn(() => true);
+  const schema = z.object({
+    photo: z.file().nullable().optional().refine(check),
+    attachment: z.union([z.file(), z.null()]).optional(),
+    receipt: z.file().optional(),
+  });
+  const form = new SnapFormStore(schema, { photo: undefined, attachment: undefined, receipt: undefined });
+  for (const key of ["photo", "attachment", "receipt"] as const) {
+    const input = document.createElement("input");
+    input.type = "file";
+    const reg = form.register(key);
+    reg.ref(input);
+    reg.onChange();
+  }
+  expect(form.getValues()).toStrictEqual({ photo: null, attachment: null, receipt: undefined });
+  expect(check).not.toHaveBeenCalled();
+  expect(form.validate()).toEqual(form.getValues());
+  expect(check).toHaveBeenCalledOnce();
+});

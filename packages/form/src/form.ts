@@ -1,6 +1,9 @@
-import { z } from "zod";
+import type { z } from "zod";
+import { getBaseSchemaType, getObjectSchema } from "./schema.js";
 import { SnapStore, asyncStatus, storedValue } from "@snapstore/core";
 import type { OperationContext, OperationState, Result, StoreOptions, Snapshot } from "@snapstore/core";
+
+export { getBaseSchemaType, getObjectSchema, INNER_TYPE_WRAPPERS } from "./schema.js";
 
 /** When to run field validation: on form submit, on field blur, or on every change. */
 export type ValidationMode = "onSubmit" | "onBlur" | "onChange";
@@ -21,49 +24,6 @@ export interface FormState<V extends Record<string, unknown>> {
   errors: FormErrors<V>;
   formErrors?: string[];
   submitStatus: OperationState;
-}
-
-/** Unwrap a Zod schema to its inner `ZodObject`, or return `null` if not an object schema. */
-export function getObjectSchema(
-  schema: z.ZodTypeAny,
-): z.ZodObject<any> | null {
-  if (schema instanceof z.ZodObject) return schema;
-  if (schema instanceof z.ZodPipe)
-    return getObjectSchema((schema as any)._zod.def.in);
-  return null;
-}
-
-export const INNER_TYPE_WRAPPERS = new Set([
-  "optional", "nullable", "default", "prefault",
-  "catch", "nonoptional", "success", "readonly",
-]);
-
-/** Recursively unwrap a Zod schema to its base type name (e.g. `"string"`, `"number"`, `"boolean"`). */
-export function getBaseSchemaType(schema: unknown): string | null {
-  if (
-    !schema ||
-    typeof schema !== "object" ||
-    !("_zod" in schema) ||
-    !(schema as any)._zod?.def?.type
-  ) {
-    return null;
-  }
-  const type: string = (schema as any)._zod.def.type;
-  if (INNER_TYPE_WRAPPERS.has(type)) {
-    return getBaseSchemaType((schema as any)._zod.def.innerType);
-  }
-  if (type === "pipe") {
-    return getBaseSchemaType((schema as any)._zod.def.in);
-  }
-  if (type === "literal") {
-    const vals = (schema as any)._zod.def.values;
-    if (Array.isArray(vals) && vals.length > 0) {
-      if (vals[0] === null) { return "null"; }
-      return typeof vals[0];
-    }
-    return "string";
-  }
-  return type;
 }
 
 // Preserve the type of an initialized field even when Zod accepts a broader
@@ -319,11 +279,7 @@ export class FormStore<
     if (val instanceof Date) { return "date"; }
     if (Array.isArray(val)) { return "array"; }
     if (val !== undefined && val !== null) { return typeof val; }
-    if (this.objectSchema) {
-      const base = getBaseSchemaType(this.objectSchema.shape[field]);
-      if (base) { return base; }
-    }
-    return "string";
+    return getBaseSchemaType(this.objectSchema?.shape[field]) ?? "string";
   }
 
   private prepare() {
