@@ -1,7 +1,6 @@
 body {
-  --accent: #bf3728;
-  background: #f7f7f5;
-  color: #222527;
+  background: light-dark(#f7f7f5, #17191b);
+  color: light-dark(#222527, #f1f1ef);
   padding: 0 16px 36px;
 }
 
@@ -16,7 +15,7 @@ body {
   margin: auto;
   padding: 24px 0;
   justify-content: space-between;
-  border-bottom: 1px solid #deded9;
+  border-bottom: 1px solid var(--divider);
 }
 .demo-header strong { font-size: 20px; letter-spacing: -0.6px; }
 .demo-header nav { gap: 20px; }
@@ -26,7 +25,7 @@ body {
   font: inherit;
   font-size: 14px;
   font-weight: 500;
-  color: #454749;
+  color: light-dark(#454749, #ced0cf);
   cursor: pointer;
   text-decoration: none;
 }
@@ -52,9 +51,9 @@ body {
   font-size: clamp(36px, 7vw, 54px);
   letter-spacing: -0.05em;
 }
-.demo-welcome p { font-size: 18px; line-height: 1.55; color: #555859; }
+.demo-welcome p { font-size: 18px; line-height: 1.55; color: var(--muted); }
 .demo-welcome button {
-  background: var(--accent);
+  background: var(--primary);
   color: white;
   border: none;
   padding: 14px 26px;
@@ -66,18 +65,15 @@ body {
 }
 .demo-welcome button:hover { background: #a72e21; }
 .demo-welcome button span { margin-left: 12px; }
-.demo-welcome small { display: block; color: #626665; }
+.demo-welcome small { display: block; color: var(--muted); }
 
 .app-header { margin: 30px auto 18px; }
 .app-header .user-info { margin-right: auto; overflow-wrap: anywhere; }
 .app, .profile-page, .todo-detail { margin: 0 auto; }
 .app h1, .profile-page h1 { text-align: left; color: inherit; }
-.todo-input button, .profile-btn[type=submit] { background: var(--accent); }
-.todo-input input, .edit-input { min-width: 0; }
-.todo-text, .todo-detail-title { overflow-wrap: anywhere; }
-.detail-link, .delete-btn, .todo-count, .clear-btn, .todo-detail-back { color: #676967; }
+.todo-input input { min-width: 0; }
+.todo-detail-title { overflow-wrap: anywhere; }
 .filter-bar { flex-wrap: wrap; gap: 12px; }
-.filter-buttons button.active { color: var(--accent); border-color: var(--accent); }
 @media (max-width: 480px) {
   .demo-header { padding: 16px 0; }
   .demo-header strong { font-size: 17px; gap: 6px; }

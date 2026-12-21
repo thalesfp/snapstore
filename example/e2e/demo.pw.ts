@@ -57,6 +57,34 @@ test("profile names must contain text", async ({ page }) => {
   await expect(name).toHaveValue("Demo User");
 });
 
+test("saved themes override the system and System follows live changes", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await start(page);
+  await page.getByRole("link", { name: "Profile" }).click();
+  const theme = page.getByTestId("profile-theme");
+  const background = () => page.locator("body").evaluate(el => getComputedStyle(el).backgroundColor);
+  const save = async (value: string) => {
+    await theme.selectOption(value);
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByText("Profile updated!")).toBeVisible();
+  };
+  await expect(theme).toHaveValue("system");
+  const light = await background();
+  await save("dark");
+  await expect.poll(background).not.toBe(light);
+  const dark = await background();
+  await page.reload();
+  await expect(theme).toHaveValue("dark");
+  await expect.poll(background).toBe(dark);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await save("light");
+  await expect.poll(background).toBe(light);
+  await save("system");
+  await expect.poll(background).toBe(dark);
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect.poll(background).toBe(light);
+});
+
 test("unknown routes recover to the list or the guest welcome", async ({ page }) => {
   await start(page);
   await page.goto("./#/not-a-route");
