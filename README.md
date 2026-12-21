@@ -4,6 +4,8 @@ Snapstore lets React components share state through a TypeScript class. You can 
 
 [Try the live demo](https://thalesfp.github.io/snapstore/) · [View the example code](./example/)
 
+**Modules** · [Core](./packages/core/) · [React](./packages/react/) · [HTTP](./packages/http/) · [Form](./packages/form/) · [URL](./packages/url/)
+
 > **Alpha** — APIs may change between releases.
 
 ## Quick start
