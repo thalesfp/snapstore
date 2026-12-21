@@ -1,9 +1,11 @@
+import { createStore } from "@snapstore/core";
 import type { HttpClient } from "@snapstore/http";
 import { Hono } from "hono";
 import { createList, todoRoutes, type RequestBindings } from "../../shared/todos";
 import type { User } from "../shared/types";
 
 const key = "snapstore.demo.v1";
+const defaultName = "Demo User";
 
 function seed() {
   const list = createList();
@@ -11,7 +13,7 @@ function seed() {
   list.todos[1].text = "Tap or click to rename this task";
   list.todos[2].text = "Try the active filter";
   const user: User = {
-    id: "1", name: "Demo User", email: "demo@example.com", theme: "system", notifications: true,
+    id: "1", name: defaultName, email: "demo@example.com", theme: "system", notifications: true,
   };
   return { user, list, token: null as string | null };
 }
@@ -21,7 +23,11 @@ function restore(storage?: Storage): ReturnType<typeof seed> {
     const saved = storage?.getItem(key);
     if (saved) {
       const data = JSON.parse(saved);
-      if (data?.user?.id && Array.isArray(data.list?.todos)) return data;
+      if (data?.user?.id && Array.isArray(data.list?.todos)) {
+        // Older versions allowed blank names. Keep the rest of the session.
+        if (typeof data.user.name !== "string" || !data.user.name.trim()) data.user.name = defaultName;
+        return data;
+      }
     }
   } catch { /* Replace unreadable demo data with a fresh example. */ }
   return seed();
@@ -35,12 +41,18 @@ export function createDemo() {
     storage = window.sessionStorage;
   } catch { /* Storage may be blocked. The demo still works in memory. */ }
   const data = restore(storage);
+  const status = createStore({ memoryOnly: !storage, resetFailed: false });
   let resetting = false;
   function save() {
-    if (resetting) return;
+    if (resetting || !storage) return;
+    status.set("resetFailed", false);
     try {
-      storage?.setItem(key, JSON.stringify(data));
-    } catch { /* Keep edits in memory if this origin's storage is full. */ }
+      storage.setItem(key, JSON.stringify(data));
+    } catch {
+      status.set("memoryOnly", true);
+      return;
+    }
+    status.set("memoryOnly", false);
   }
 
   const api = new Hono<{ Bindings: RequestBindings }>();
@@ -73,14 +85,23 @@ export function createDemo() {
 
   return {
     client,
+    status,
+    retrySave: storage ? save : undefined,
     session: {
       getItem: () => data.token,
       setItem: (_: string, token: string) => { data.token = token; save(); },
       removeItem: () => { data.token = null; save(); },
     },
     reset() {
+      try {
+        storage?.removeItem(key);
+      } catch {
+        status.set("resetFailed", true);
+        return false;
+      }
+      // Only retire this client once the reset has succeeded.
       resetting = true;
-      storage?.removeItem(key);
+      return true;
     },
   };
 }

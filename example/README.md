@@ -6,6 +6,8 @@ In the [live demo](https://thalesfp.github.io/snapstore/), choose **Open demo** 
 
 Tap or click a task title to edit it, or focus it with Tab and press Enter. Press Enter to save or Escape to cancel. In **Profile**, save a theme to switch between Light, Dark, and System.
 
+If the browser blocks storage or runs out of space, a warning appears. Keep the tab open while you work. If **Retry save** is available, free some space and retry before reloading.
+
 ## What It Shows
 
 - Shared app-level stores for auth, account data, and todos

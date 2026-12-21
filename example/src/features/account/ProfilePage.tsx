@@ -1,9 +1,9 @@
 import { Link } from "react-router";
-import { accountStore } from "../../stores";
+import { accountStore, demo } from "../../stores";
 import { connect, type OperationState } from "@snapstore/react";
 
 export function ProfilePageInner({
-  inputs, onSave, isDirty,
+  inputs, onSave, isDirty, memoryOnly,
   nameError,
   emailError,
   themeError,
@@ -12,6 +12,7 @@ export function ProfilePageInner({
   inputs: Record<"name" | "email" | "notifications" | "theme", ReturnType<typeof accountStore.register>>;
   onSave(): void;
   isDirty: boolean;
+  memoryOnly?: boolean;
   nameError: readonly string[] | undefined;
   emailError: readonly string[] | undefined;
   themeError: readonly string[] | undefined;
@@ -63,7 +64,11 @@ export function ProfilePageInner({
           {isUpdating ? "Saving..." : "Save"}
         </button>
         {submitStatus.error && <span role="alert">{submitStatus.error}</span>}
-        {!isDirty && submitStatus.status.isReady && <span className="profile-success">Profile updated!</span>}
+        {!isDirty && submitStatus.status.isReady && (
+          <span role="status" className={memoryOnly ? undefined : "profile-success"}>
+            {memoryOnly ? "Profile updated in memory only." : "Profile updated!"}
+          </span>
+        )}
       </form>
       <Link to="/todos" className="profile-btn profile-back">
         Back to Todos
@@ -79,6 +84,7 @@ export const ProfilePage = connect(ProfilePageInner, {
     emailError: form.errors.email,
     themeError: form.errors.theme,
     isDirty: form.isDirty,
+    memoryOnly: demo?.status.get("memoryOnly"),
     submitStatus: form.getStatus("update"),
   }),
   actions: ({ accountStore: form }) => ({

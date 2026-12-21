@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("../stores", async () => {
   const { createStores } = await import("./createStores");
-  return createStores({ request });
+  return { ...createStores({ request }), demo: undefined };
 });
 import { authStore, accountStore, todoStore } from "../stores";
 import { ProfilePage } from "../features/account/ProfilePage";

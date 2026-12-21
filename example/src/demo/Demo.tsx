@@ -1,22 +1,51 @@
+import { connect } from "@snapstore/react";
 import { demo } from "../stores";
 
-export function DemoHeader() {
+function DemoHeaderInner({ memoryOnly, resetFailed, onReset, onRetry }: {
+  memoryOnly: boolean;
+  resetFailed: boolean;
+  onReset: () => boolean;
+  onRetry?: () => void;
+}) {
   function reset() {
-    demo?.reset();
+    if (!onReset()) return;
     window.history.replaceState(null, "", window.location.pathname);
     window.location.reload();
   }
   return (
-    <header className="demo-header">
-      <strong><img src={import.meta.env.BASE_URL + "snapstore.svg"} width="30" height="30" alt="" />Snapstore</strong>
-      <nav>
-        <button onClick={reset}>Reset demo</button>
-        <a href="https://github.com/thalesfp/snapstore/tree/main/example" target="_blank" rel="noreferrer">
-          View source <span aria-hidden="true">↗</span>
-        </a>
-      </nav>
-    </header>
+    <>
+      <header className="demo-header">
+        <strong><img src={import.meta.env.BASE_URL + "snapstore.svg"} width="30" height="30" alt="" />Snapstore</strong>
+        <nav>
+          <button onClick={reset}>Reset demo</button>
+          <a href="https://github.com/thalesfp/snapstore/tree/main/example" target="_blank" rel="noreferrer">
+            View source <span aria-hidden="true">↗</span>
+          </a>
+        </nav>
+      </header>
+      {memoryOnly && (
+        <p className="demo-warning" role="alert">
+          Changes are in memory only. Reloading will lose unsaved changes.
+          {onRetry && <button onClick={onRetry}>Retry save</button>}
+        </p>
+      )}
+      {resetFailed && <p className="demo-warning" role="alert">Could not reset the demo. Please try again.</p>}
+    </>
   );
+}
+
+function connectHeader({ status, reset, retrySave }: NonNullable<typeof demo>) {
+  return connect(DemoHeaderInner, {
+    stores: { status },
+    select: ({ status }) => status.getSnapshot(),
+    actions: () => ({ onReset: reset, onRetry: retrySave }),
+  });
+}
+
+const Header = demo && connectHeader(demo);
+
+export function DemoHeader() {
+  return Header ? <Header /> : null;
 }
 
 export function DemoWelcome({ onStart }: { onStart: () => void }) {

@@ -66,6 +66,78 @@ test.describe("touch editing", () => {
   });
 });
 
+test("failed writes warn, keep edits in memory and can be retried", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "snapstore.demo.v1") throw new DOMException("Full", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+    window.addEventListener("storage-restored", () => { Storage.prototype.setItem = write; });
+  });
+  const checkbox = page.locator(".todo-item").last().getByRole("checkbox");
+  await checkbox.click();
+  const warning = page.getByRole("alert").filter({ hasText: "Changes are in memory only" });
+  await expect(warning).toBeVisible();
+  await page.getByRole("link", { name: "Profile" }).click();
+  await page.getByTestId("profile-name").fill("Sam");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("Profile updated in memory only.")).toBeVisible();
+  await expect(page.getByText("Profile updated!")).toHaveCount(0);
+  const retry = page.getByRole("button", { name: "Retry save" });
+  await retry.click();
+  await expect(warning).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("storage-restored")));
+  await retry.click();
+  await expect(warning).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("profile-name")).toHaveValue("Sam");
+  await page.getByRole("link", { name: "Back to Todos" }).click();
+  await expect(checkbox).toBeChecked();
+});
+
+test("a failed reset leaves the page usable and future edits persistent", async ({ page }) => {
+  await start(page);
+  await page.evaluate(() => {
+    const remove = Storage.prototype.removeItem;
+    Storage.prototype.removeItem = function (key) {
+      Storage.prototype.removeItem = remove;
+      if (key === "snapstore.demo.v1") throw new DOMException("Blocked", "SecurityError");
+      remove.call(this, key);
+    };
+  });
+  const reset = page.getByRole("button", { name: "Reset demo" });
+  await reset.click();
+  await expect(page.getByRole("alert")).toHaveText(/Could not reset/);
+  const checkbox = page.locator(".todo-item").last().getByRole("checkbox");
+  await checkbox.click();
+  await page.reload();
+  await expect(checkbox).toBeChecked();
+  await reset.click();
+  await page.getByRole("button", { name: "Open demo" }).click();
+  await expect(checkbox).not.toBeChecked();
+});
+
+test("a legacy blank name is repaired without dropping the rest of the session", async ({ page }) => {
+  await start(page);
+  const checkbox = page.locator(".todo-item").last().getByRole("checkbox");
+  await checkbox.click();
+  await page.evaluate(() => {
+    const key = "snapstore.demo.v1";
+    const session = JSON.parse(sessionStorage.getItem(key)!);
+    session.user.name = "   ";
+    session.user.theme = "dark";
+    sessionStorage.setItem(key, JSON.stringify(session));
+  });
+  await page.reload();
+  await expect(page.locator(".user-info")).toHaveText("Demo User");
+  await expect(checkbox).toBeChecked();
+  await page.getByRole("link", { name: "Profile" }).click();
+  await expect(page.getByTestId("profile-name")).toHaveValue("Demo User");
+  await expect(page.getByTestId("profile-theme")).toHaveValue("dark");
+});
+
 test("profile names must contain text", async ({ page }) => {
   await start(page);
   await page.getByRole("link", { name: "Profile" }).click();

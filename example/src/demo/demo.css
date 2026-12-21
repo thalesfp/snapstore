@@ -31,6 +31,26 @@ body {
 }
 .demo-header a:hover, .demo-header button:hover { color: var(--accent); }
 
+.demo-warning {
+  max-width: 500px;
+  margin: 16px auto 0;
+  padding: 12px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.demo-warning button {
+  margin-left: 8px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+
 .demo-welcome {
   max-width: 460px;
   margin: clamp(56px, 18vh, 192px) auto;
