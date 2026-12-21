@@ -56,9 +56,55 @@ export function blankNumber(schema: unknown): number | null | undefined {
   return optional ? undefined : nullable ? null : NaN;
 }
 
-export function acceptsNull(schema: unknown): boolean {
-  const { def, nullable } = inspectInput(schema);
-  if (nullable || def?.type === "null" || def?.type === "any" || def?.type === "unknown") return true;
-  if (def?.type === "literal") return def.values.includes(null);
-  return def?.type === "union" && def.options.some(acceptsNull);
+// File inputs prefer null when the schema accepts it. Follow the declared
+// branches without parsing null, which would run validation on every DOM read.
+export function acceptsNull(schema?: z.core.$ZodType): boolean {
+  const active = new Set<z.core.$ZodType>();
+  // A pipe only needs to check its next schema if null passes through unchanged.
+  type NullResult = false | "unchanged" | "transformed";
+  function visit(input: z.core.$ZodType): NullResult {
+    if (input instanceof z.core.$ZodLazy) {
+      if (active.has(input)) return false;
+      active.add(input);
+      const result = visit(input._zod.innerType);
+      active.delete(input);
+      return result;
+    }
+    const def = (input as z.core.$ZodTypes)._zod.def;
+    switch (def.type) {
+      case "nullable": case "null": case "any": case "unknown":
+        return "unchanged";
+      case "catch": case "transform":
+        return "transformed";
+      case "literal":
+        return def.values.includes(null) && "unchanged";
+      case "intersection": {
+        const left = visit(def.left);
+        if (!left) return false;
+        const right = visit(def.right);
+        return right === "unchanged" ? left : right;
+      }
+      case "union": {
+        let match: NullResult = false;
+        for (const option of def.options) {
+          const result = visit(option);
+          if (!result) continue;
+          if (def.inclusive !== false) return result;
+          if (match) return false;
+          match = result;
+        }
+        return match;
+      }
+      case "pipe": {
+        // A preprocessor declares the field on its output side.
+        if (def.in._zod.def.type === "transform") return visit(def.out) && "transformed";
+        const value = visit(def.in);
+        if (value !== "unchanged") return value;
+        return "reverseTransform" in def ? "transformed" : visit(def.out);
+      }
+      default:
+        return INNER_TYPE_WRAPPERS.has(def.type) && "innerType" in def && visit(def.innerType);
+    }
+  }
+  return !!schema && visit(schema) !== false;
 }

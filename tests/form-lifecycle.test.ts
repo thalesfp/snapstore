@@ -212,3 +212,48 @@ it("clears file inputs using declared nullability without running validation", (
   expect(form.validate()).toEqual(form.getValues());
   expect(check).toHaveBeenCalledOnce();
 });
+
+it.each([
+  ["nullable intersection", z.file().nullable().and(z.unknown()), null],
+  ["one non-nullable side", z.file().nullish().and(z.file().optional()), undefined],
+  ["lazy union member", z.union([z.lazy(() => z.file().nullable()), z.string()]), null],
+  ["ambiguous exclusive union", z.xor([z.file().nullable(), z.null()]).optional(), undefined],
+  ["narrowing pipe", z.file().nullish().pipe(z.file().optional()), undefined],
+] as const)("preserves the cleared file value with %s", (_, field, empty) => {
+  const file = new File(["x"], "test.txt");
+  const form = new SnapFormStore(z.object({ file: field }), { file });
+  const input = document.createElement("input");
+  input.type = "file";
+  const reg = form.register("file");
+  reg.ref(input);
+  reg.onChange();
+  expect(form.getValue("file")).toBe(empty);
+  expect(form.validate()).toStrictEqual({ file: empty });
+});
+
+it("defers file preprocessing and fallbacks until validation", () => {
+  const file = new File(["x"], "test.txt");
+  const preprocess = vi.fn((value: unknown) => value);
+  const fallback = vi.fn(() => file);
+  const filename = vi.fn((value: File | null) => value?.name ?? "none");
+  const form = new SnapFormStore(z.object({
+    photo: z.preprocess(preprocess, z.file().nullable()),
+    attachment: z.file().catch(fallback).optional(),
+    upload: z.file().nullable().transform(filename).pipe(z.string()),
+  }), { photo: file, attachment: file, upload: file });
+  for (const name of ["photo", "attachment", "upload"] as const) {
+    const input = document.createElement("input");
+    input.type = "file";
+    const reg = form.register(name);
+    reg.ref(input);
+    reg.onChange();
+  }
+  expect(form.getValues()).toStrictEqual({ photo: null, attachment: null, upload: null });
+  expect(preprocess).not.toHaveBeenCalled();
+  expect(fallback).not.toHaveBeenCalled();
+  expect(filename).not.toHaveBeenCalled();
+  expect(form.validate()).toStrictEqual({ photo: null, attachment: file, upload: "none" });
+  expect(preprocess).toHaveBeenCalledOnce();
+  expect(fallback).toHaveBeenCalledOnce();
+  expect(filename).toHaveBeenCalledOnce();
+});

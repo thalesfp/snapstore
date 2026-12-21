@@ -121,7 +121,9 @@ form.setError("email", "Already taken");  // append a manual error
 form.clearErrors();
 ```
 
-Blank numeric inputs yield `undefined` for optional fields, `null` for nullable fields and `NaN` for required numbers. Spread all registration props on each radio so the group has a shared name and the initial selection is visible. Clearing a file input drops its previous selection. A single file field clears to `null` when initialized with `null` or declared nullable, otherwise to `undefined`. Use `.nullable()` to express that choice explicitly. Snapstore inspects the input schema without running refinements or transforms.
+Blank numeric inputs yield `undefined` for optional fields, `null` for nullable fields and `NaN` for required numbers. Spread all registration props on each radio so the group has a shared name and the initial selection is visible.
+
+Clearing a single file gives `null` when the field starts at `null` or its schema declares it nullable. Otherwise it gives `undefined`. Clearing a multiple-file input gives `[]`. Snapstore inspects the schema without running refinements or transforms. If a custom validator accepts `null` implicitly, add `.nullable()` to keep clearing the field to `null`.
 
 ## Dirty Tracking
 
