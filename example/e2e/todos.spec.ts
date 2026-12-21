@@ -184,3 +184,18 @@ test("Escape then reopen and blur submits once", async ({ page }) => {
   await expect(row.locator(".todo-text")).toHaveText("After escape");
   expect(patches).toBe(1);
 });
+
+test("a corrected draft saves on blur after Enter failed validation", async ({ page }) => {
+  const row = page.locator(".todo-item").first();
+  let patches = 0;
+  page.on("request", request => { if (request.method() === "PATCH") patches++; });
+  await row.locator(".todo-text").dblclick();
+  const input = row.locator(".edit-input");
+  await input.fill("");
+  await input.press("Enter");
+  await expect(row.getByRole("alert")).toHaveText("Enter a todo");
+  await input.fill("Valid correction");
+  await page.getByRole("heading", { name: "Todos" }).click();
+  await expect(row.locator(".todo-text")).toHaveText("Valid correction");
+  expect(patches).toBe(1);
+});
