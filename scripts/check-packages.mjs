@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { runInNewContext } from "node:vm";
 import { join, resolve } from "node:path";
 
 const root = mkdtempSync(join(tmpdir(), "snapstore-consumers-"));
@@ -62,15 +63,17 @@ try {
         raw.set("n", 2);
         if (ref.get() !== 2 || String(values) !== "1") throw Error("Mixed ESM and CommonJS tracking");
       `], { cwd });
-      // Test elimination, not just runtime behavior. Bundle the installed
-      // entry point exactly as a browser consumer would.
+      // Check both runtime freezing without a process shim and dead-code elimination.
       for (const mode of ["production", "development"]) {
         const { outputFiles } = buildSync({
           absWorkingDir: cwd, entryPoints: [pkg], platform: "browser",
-          bundle: true, minify: true, write: false,
+          bundle: true, minify: true, write: false, globalName: "Snapstore",
           define: { "process.env.NODE_ENV": JSON.stringify(mode) },
         });
-        assert.equal(outputFiles[0].text.includes("new WeakSet"), mode === "development");
+        const bundle = outputFiles[0].text;
+        assert.equal(bundle.includes("new WeakSet"), mode === "development");
+        const frozen = runInNewContext(bundle + ";Object.isFrozen(Snapstore.createStore({}).getSnapshot())");
+        assert.equal(frozen, mode === "development");
       }
     }
     if (name === "core" || name === "form") {

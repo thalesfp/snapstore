@@ -15,10 +15,15 @@ import { createComputed } from "./computed.js";
 // The store takes ownership of plain data. Skip host objects (File, Date,
 // class instances) and remember shared branches across immutable updates.
 declare const process: { env: { NODE_ENV?: string } };
-// Read once. Production bundlers can eliminate both the guard and traversal.
-const protect = typeof process !== "undefined" && process.env && process.env.NODE_ENV !== "production"
-  ? createProtection()
-  : undefined;
+// Bundlers replace the complete expression, even when the browser has no
+// process global. Native ESM with no build mode skips development checks.
+const protect = (() => {
+  try {
+    return process.env.NODE_ENV === "production" ? undefined : createProtection();
+  } catch {
+    return undefined;
+  }
+})();
 
 function createProtection() {
   const protectedObjects = new WeakSet<object>();
