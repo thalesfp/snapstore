@@ -64,6 +64,12 @@ unsub();
 
 Prefer path subscriptions over global ones. They are the reason a component connected with `select` never re-renders for unrelated changes.
 
+## Snapshot ownership
+
+Snapshots, path reads, updater inputs and form values are deeply readonly. Passing a plain object or array into state transfers ownership, including any nested references. Development builds freeze those objects, including retained aliases. Copy data first if another owner still needs to edit it. Production builds rely on the same contract without walking and freezing the tree.
+
+Replace dates, files, collections and class instances as whole values. The runtime treats these as opaque and cannot intercept changes to their internals.
+
 ## Structural Sharing
 
 Every `set()` produces a new root object, but subtrees that did not change keep their reference identity. This is what makes React integration cheap: shallow comparisons can prove that nothing relevant changed.
@@ -119,7 +125,28 @@ For the common case of setting several top-level keys, `merge` is shorter:
 this.state.merge({ user: newUser, items: [] });
 ```
 
-## Computed Values
+## Computed values and watchers
+
+Use `computed` for a cached calculation. Read the result with `.get()`. Reads inside the calculation determine dependencies, including reads on injected stores. A path getter such as `this.state.get("userId")` tracks that field. Reading `getSnapshot()` tracks the whole snapshot.
+
+```ts
+import { computed, SnapStore } from "@snapstore/core";
+
+class Access extends SnapStore<{ ownerId: string }> {
+  constructor(private auth: AuthStore) {
+    super({ ownerId: "" });
+    this.watch(() => auth.userId, id => this.loadOwner(id), { immediate: true });
+  }
+
+  canEdit = computed(() => this.auth.isAdmin || this.auth.userId === this.state.get("ownerId"));
+}
+```
+
+Here `AuthStore` supplies the user and admin getters, and `loadOwner` is an application action. While the user is an admin, neither ID is needed. Tracking switches back when admin access ends. Plain getters remain ordinary JavaScript.
+
+A watcher compares selector values with `Object.is`. Only synchronous selector reads become dependencies. The callback receives the current and previous values. Use `immediate` to run at registration too. The returned function stops the watcher. `this.watch` also stops on store destruction. Call the disposer yourself when using the standalone `watch` function. Keep selectors pure and guard against feedback loops.
+
+### Explicit dependencies
 
 `computed(deps, fn)` derives a value from state. Reads are always fresh: every `get()` compares the current dependency values against the last computation by reference and recomputes only when one changed. There is no notification lag, so reading immediately after a `set()` returns the up-to-date result.
 

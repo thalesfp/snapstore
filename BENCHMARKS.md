@@ -85,3 +85,23 @@ Full mount + unmount cycle including store creation/destruction.
 |---|---|---|---|
 | mount + unmount | 593 ops/s (1.69ms) | 589 ops/s (1.70ms) | ~0% |
 | mount + update + unmount | 538 ops/s (1.86ms) | 538 ops/s (1.86ms) | ~0% |
+
+
+## 0.12 production comparison
+
+The following measurements compare the 0.11 source and 0.12 working tree on the same machine with Node 24.16.0, Vitest 4.1.2, jsdom and `NODE_ENV=production`. Run both versions in the same environment. The historical measurements above came from a different run.
+
+```sh
+NODE_ENV=production npm run bench -- --run -t "single shallow set|notify parent with 1000|cache hit|recompute after|set . notify"
+```
+
+| Operation | 0.11 ops/sec | 0.12 ops/sec | Change |
+| --- | ---: | ---: | ---: |
+| Shallow set, auto-batched | 14,682,344 | 14,079,931 | −4.1% |
+| Notify 1,000 child subscribers | 106,272 | 112,235 | +5.6% |
+| Explicit computed cache hit | 24,795,640 | 21,978,267 | −11.4% |
+| Explicit computed recalculation | 4,110,381 | 4,015,248 | −2.3% |
+| Set and notify one subscriber | 4,989,309 | 4,938,742 | −1.0% |
+| Set and notify ten subscribers | 2,753,254 | 2,697,417 | −2.0% |
+
+These are single-run observations. Cache hits took about 46 ns, up from 40 ns. The environment check is performed once during module initialization to avoid per-write overhead. Development freezes are excluded from these measurements.
