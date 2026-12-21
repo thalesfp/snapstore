@@ -91,6 +91,28 @@ it.each(["shared", "scoped"])("binds %s lifecycle callbacks to the current props
   ]);
 });
 
+it.each(["shared", "scoped"])("keeps each %s connection's original lifecycle when a config is reused", async mode => {
+  const events: string[] = [];
+  const callbacks = (name: string) => ({
+    setup: () => { events.push(`setup ${name}`); },
+    fetch: async () => { events.push(`fetch ${name}`); },
+    cleanup: () => { events.push(`cleanup ${name}`); },
+  });
+  const View = (_props: { n: number }) => null;
+  const config = { factory: () => new Counter(), props: (s: Counter) => s.getSnapshot(), ...callbacks("a") };
+  const store = new Counter();
+  const connect = () => mode === "scoped" ? SnapStore.scoped(View, config) : store.connect(View, config);
+  const First = connect();
+  Object.assign(config, callbacks("b"));
+  const Second = connect();
+  for (const Page of [First, Second]) {
+    const page = render(h(Page));
+    await act(async () => {});
+    page.unmount();
+  }
+  expect(events).toEqual(["setup a", "fetch a", "cleanup a", "setup b", "fetch b", "cleanup b"]);
+});
+
 it("runs a selector once per batch even when paths overlap or repeat", () => {
   const store = new Counter();
   const select = vi.fn((pick: PickFn<{ n: number }>) => ({ n: pick("n"), again: pick("n") }));

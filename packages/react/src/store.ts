@@ -9,7 +9,7 @@ import {
   forwardRef,
 } from "react";
 import { SnapStore, asyncStatus, shallowEqual } from "@snapstore/core";
-import type { Snapshot, AsyncStatus, DotPaths, GetByPath, Subscribable } from "@snapstore/core";
+import type { Snapshot, StoreOptions, AsyncStatus, DotPaths, GetByPath, Subscribable } from "@snapstore/core";
 import type { Result } from "@snapstore/core";
 
 type UrlParams<T extends object> = Subscribable<T>;
@@ -237,6 +237,12 @@ export function useLifecycle<S>(
 const emptyParams: OwnProps = {};
 const noop = () => {};
 
+// Capture callbacks and their source once. Props and URL values stay live.
+function captureLifecycle<S>(config: LifecycleOptions<S>): LifecycleOptions<S> {
+  const { fetch, setup, cleanup, deps, urlParams, loading, error } = config;
+  return { fetch, setup, cleanup, deps, urlParams, loading, error };
+}
+
 function useBoundLifecycle<S>(own: OwnProps, config: LifecycleOptions<S>) {
   const { fetch, setup, cleanup, deps, urlParams } = config;
   const subscribe = useCallback((cb: () => void) => urlParams?.subscribe(cb) ?? noop, [urlParams]);
@@ -292,6 +298,11 @@ function useMappedProps<S extends SnapStore<any, any>, M extends Record<string, 
 }
 
 export class ReactSnapStore<T extends object, K extends string = string> extends SnapStore<T, K> {
+  // Keep the two-argument signature visible to runtime reflection.
+  constructor(initialState: T, options?: StoreOptions) {
+    super(initialState, options);
+  }
+
   /** Wire a component to the store, injecting props derived from state via `mapToProps`. */
   connect<P extends object, MappedProps extends Record<string, unknown>>(
     Component: React.ComponentType<P>,
@@ -369,7 +380,7 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
       mapToProps = configOrMapper.props;
     }
 
-    const lifecycle: LifecycleOptions<typeof store> = config ?? {};
+    const lifecycle = captureLifecycle<typeof store>(config ?? {});
     const Connected = forwardRef<unknown, Omit<P, keyof MappedProps>>(function Connected(ownProps, ref) {
       const { deps, fetchFn, setupFn, cleanupFn } = useBoundLifecycle(ownProps, lifecycle);
       const mappedProps = useMappedProps(store, mapToProps, paths)!;
@@ -428,10 +439,11 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
     Component: React.ComponentType<P>,
     config: ScopedConfig<S, MappedProps>,
   ): React.FC<Omit<P, keyof MappedProps>> {
+    const lifecycle = captureLifecycle(config);
     const Scoped = forwardRef<unknown, Omit<P, keyof MappedProps>>(function Scoped(ownProps, ref) {
       const [store, setStore] = useState<S | null>(null);
 
-      const bound = useBoundLifecycle(ownProps, config);
+      const bound = useBoundLifecycle(ownProps, lifecycle);
       const deps = [...(bound.deps ?? []), store];
       const mappedProps = useMappedProps(store, config.props);
       useLifecycle(store as S, store ? bound.setupFn : undefined, store ? bound.cleanupFn : undefined, deps, true);
@@ -447,13 +459,13 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
       const fetchFn = store ? bound.fetchFn : undefined;
       const fetchConfig: FetchConfig<S> = {
         fetchFn, deps,
-        loadingComponent: config.loading,
-        errorComponent: config.error,
+        loadingComponent: lifecycle.loading,
+        errorComponent: lifecycle.error,
       };
       const asyncState = useFetchLifecycle(store as S, fetchConfig);
 
       if (!store || !mappedProps) {
-        return config.loading ? createElement(config.loading) : null;
+        return lifecycle.loading ? createElement(lifecycle.loading) : null;
       }
 
       const guard = renderFetchGuard(asyncState, fetchConfig);
@@ -462,7 +474,7 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
       const inner = createElement(Component, {
         ...ownProps,
         ...mappedProps,
-        ...(config.fetch ? asyncState : {}),
+        ...(lifecycle.fetch ? asyncState : {}),
         ref,
       } as unknown as P);
 
