@@ -6,6 +6,15 @@ async function start(page: Page) {
   await expect(page.locator(".todo-item")).toHaveCount(3);
 }
 
+test("an immediate refresh keeps the last toggle", async ({ page }) => {
+  await start(page);
+  const checkbox = page.locator(".todo-item").last().getByRole("checkbox");
+  await checkbox.click();
+  await page.reload();
+  await expect(checkbox).toBeChecked();
+  await expect(page.locator(".todo-count")).toHaveText("1 item left");
+});
+
 test("the static build works under the project path without an API server", async ({ page }) => {
   const calls: string[] = [];
   page.on("request", req => {

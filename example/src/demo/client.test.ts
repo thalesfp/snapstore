@@ -1,18 +1,27 @@
 import { expect, it, vi } from "vitest";
 import { createDemo } from "./client";
 
-it("persists a toggle before responding and keeps a reset through late responses", async () => {
+it("persists changes synchronously and keeps a reset through late responses", async () => {
   vi.useFakeTimers();
   const demo = createDemo();
   try {
     const edit = demo.client.request("/api/todos/2", { method: "PATCH", body: { completed: true } });
-    // Allow the request body to be read without finishing the 300 ms delay.
-    await vi.advanceTimersByTimeAsync(1);
-    const reload = createDemo().client.request("/api/todos/2");
+    const add = demo.client.request("/api/todos", { method: "POST", body: { text: "Keep me" } });
+    const profile = demo.client.request("/api/account/profile", {
+      method: "PATCH", body: { name: "Sam", email: "sam@example.com", theme: "dark", notifications: false },
+    });
+    // Recreate the client in the same turn, before even a microtask can run.
+    const reload = createDemo().client;
     demo.reset();
+    const todos = reload.request("/api/todos");
+    const user = reload.request("/api/auth/me");
     await vi.runAllTimersAsync();
-    await edit;
-    expect(await reload).toMatchObject({ id: "2", completed: true });
+    await Promise.all([edit, add, profile]);
+    expect(await todos).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "2", completed: true }),
+      expect.objectContaining({ text: "Keep me" }),
+    ]));
+    expect(await user).toMatchObject({ name: "Sam", theme: "dark" });
 
     const fresh = createDemo().client.request("/api/todos/2");
     await vi.runAllTimersAsync();

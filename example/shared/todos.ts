@@ -19,10 +19,11 @@ export function createList() {
 }
 
 type List = ReturnType<typeof createList>;
+export type RequestBindings = { parsedBody?: unknown };
 
 // Both the local server and the static demo run the same handlers.
 export function todoRoutes(getList: (authorization?: string) => List | null, onChange?: () => void) {
-  const app = new Hono<{ Variables: { list: List } }>();
+  const app = new Hono<{ Bindings: RequestBindings; Variables: { list: List } }>();
   app.use("*", async (c, next) => {
     const list = getList(c.req.header("Authorization"));
     if (!list) return c.json({ error: "Unauthorized" }, 401);
@@ -59,7 +60,7 @@ export function todoRoutes(getList: (authorization?: string) => List | null, onC
   });
 
   app.post("/", async (c) => {
-    const { text } = await c.req.json();
+    const { text } = c.env?.parsedBody ?? await c.req.json();
     const data = c.var.list;
     const todo: Todo = { id: String(data.nextId++), text, completed: false, createdAt: new Date().toISOString() };
     data.todos.push(todo);
@@ -70,7 +71,7 @@ export function todoRoutes(getList: (authorization?: string) => List | null, onC
 
   app.patch("/:id", async (c) => {
     const id = c.req.param("id");
-    const updates = await c.req.json();
+    const updates = c.env?.parsedBody ?? await c.req.json();
     const data = c.var.list;
     const todo = data.todos.find((t) => t.id === id);
     if (!todo) return c.json({ error: "Not found" }, 404);

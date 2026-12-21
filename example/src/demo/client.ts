@@ -1,6 +1,6 @@
 import type { HttpClient } from "@snapstore/http";
 import { Hono } from "hono";
-import { createList, todoRoutes } from "../../shared/todos";
+import { createList, todoRoutes, type RequestBindings } from "../../shared/todos";
 import type { User } from "../shared/types";
 
 const key = "snapstore.demo.v1";
@@ -43,12 +43,12 @@ export function createDemo() {
     } catch { /* Keep edits in memory if this origin's storage is full. */ }
   }
 
-  const api = new Hono();
+  const api = new Hono<{ Bindings: RequestBindings }>();
   const session = () => ({ token: "demo", user: data.user });
   api.post("/api/auth/login", c => c.json(session()));
   api.get("/api/auth/me", c => c.json(data.user));
   api.patch("/api/account/profile", async c => {
-    const { name, email, notifications, theme } = await c.req.json();
+    const { name, email, notifications, theme } = c.env.parsedBody ?? await c.req.json();
     data.user = { ...data.user, name, email, notifications, theme };
     save();
     return c.json(session());
@@ -60,9 +60,9 @@ export function createDemo() {
     async request(url, init) {
       const { body, method = "GET", signal, headers } = init ?? {};
       signal?.throwIfAborted();
-      const response = await api.request(url, {
-        method, signal, headers, body: JSON.stringify(body),
-      });
+      // Reading a Request stream yields to the browser, which can unload the
+      // page before the write. Pass this request's already parsed body directly.
+      const response = await api.request(url, { method, signal, headers }, { parsedBody: body });
       if (!response.ok) {
         const error = await response.json();
         throw new Error(error.error);
