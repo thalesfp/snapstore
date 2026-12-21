@@ -1,6 +1,7 @@
 import { createElement as h, useLayoutEffect } from "react";
 import { act, render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { createStore } from "@snapstore/core";
 import { SnapStore, type PickFn } from "@snapstore/react";
 
 class Counter extends SnapStore<{ n: number }> {
@@ -57,6 +58,37 @@ it("runs scoped cleanup before destroying the store", async () => {
   await act(async () => {});
   view.unmount();
   expect(events).toEqual(["setup", "cleanup", "destroy"]);
+});
+
+it.each(["shared", "scoped"])("binds %s lifecycle callbacks to the current props and URL snapshot", async mode => {
+  const store = new Counter();
+  const urlParams = createStore({ filter: "all" }, { autoBatch: false });
+  const events: string[] = [];
+  type Own = { id: string };
+  type Params = { filter: string };
+  const View = (_props: Own & { n: number }) => null;
+  const config = {
+    urlParams,
+    props: (s: Counter) => s.getSnapshot(),
+    deps: ({ id }: Own, { filter }: Params) => [id, filter],
+    setup: (_: Counter, { id }: Own, { filter }: Params) => events.push(`setup ${id} ${filter}`),
+    fetch: async (_: Counter, { id }: Own, { filter }: Params) => { events.push(`fetch ${id} ${filter}`); },
+    cleanup: (_: Counter, { id }: Own) => events.push(`cleanup ${id}`),
+  };
+  const Connected = mode === "scoped" ? SnapStore.scoped(View, { ...config, factory: () => store })
+    : store.connect(View, config);
+  const page = render(h(Connected, { id: "a" }));
+  await act(async () => {});
+  await act(async () => { urlParams.set("filter", "active"); });
+  page.rerender(h(Connected, { id: "b" }));
+  await act(async () => {});
+  page.unmount();
+  urlParams.set("filter", "all");
+  expect(events).toEqual([
+    "setup a all", "fetch a all", "cleanup a",
+    "setup a active", "fetch a active", "cleanup a",
+    "setup b active", "fetch b active", "cleanup b",
+  ]);
 });
 
 it("runs a selector once per batch even when paths overlap or repeat", () => {
