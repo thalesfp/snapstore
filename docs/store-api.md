@@ -9,7 +9,6 @@ Create stores by extending `SnapStore<T, K>`. `T` is the state shape; `K` is a u
 
 ```typescript
 import { SnapStore } from "@snapstore/core";
-// or from "@snapstore/react" for React integration
 
 interface CounterState {
   count: number;
@@ -27,7 +26,7 @@ class CounterStore extends SnapStore<CounterState> {
 
 ### `state.get()`
 
-Returns the full state object.
+Returns a [deeply readonly snapshot](./core-concepts.md#snapshot-ownership).
 
 ```typescript
 const snapshot = this.state.get(); // { count: 0, label: "default" }
@@ -204,9 +203,9 @@ unsub();
 
 Returns the current state. Compatible with React's `useSyncExternalStore`.
 
-### `getStatus(key)`
+### `getStatus(key, itemId?)`
 
-Returns the `OperationState` for an async operation:
+Returns a frozen `Status` for one item or a whole key. [Async actions](./async-http.md) explains counts and scheduling.
 
 ```typescript
 const { status, error } = store.getStatus("loadItems");
@@ -217,13 +216,13 @@ error;            // string | null
 
 The returned object is frozen and keeps a stable identity until the status changes, so it is safe to use directly in `connect()` prop mappings without causing extra re-renders.
 
-### `resetStatus(key?)`
+### `resetStatus(key?, itemId?)`
 
-Resets an operation's status to idle. Without a key, resets all operations. In-flight operations for the reset key become superseded: their results are ignored when they arrive. The underlying HTTP request is not aborted.
+Cancels the selected calls, aborts their signals and drops their status. Omitting the item resets the group. Omitting both arguments resets everything, including unkeyed work.
 
 ### `destroy()`
 
-Tears down all subscriptions and `derive` bindings.
+Permanently stops writes, owned work, watchers, subscriptions and `derive` bindings. Repeated calls are safe.
 
 ## Derive
 

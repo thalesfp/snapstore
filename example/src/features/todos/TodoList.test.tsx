@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
+import { todoStore } from "../../stores";
 import type { Todo } from "../../shared/types";
 
 vi.mock("./TodoItem", () => ({
@@ -9,11 +10,11 @@ vi.mock("./TodoItem", () => ({
   ),
 }));
 
-import { TodoListInner as C } from "./TodoList";
+import { TodoList, TodoListInner as View } from "./TodoList";
 
 describe("TodoList", () => {
   it("shows empty message when there are no todos", () => {
-    render(<C todos={[]} filter="all" />);
+    render(<View todos={[]} />);
     expect(screen.getByText("No todos to show")).toBeTruthy();
   });
 
@@ -22,14 +23,14 @@ describe("TodoList", () => {
       { id: "1", text: "First", completed: false },
       { id: "2", text: "Second", completed: true, completedAt: "2024-12-01T10:00:00Z" },
     ];
-    render(<C todos={todos} filter="all" />);
+    render(<View todos={todos} />);
     expect(screen.getByText("First")).toBeTruthy();
     expect(screen.getByText("Second")).toBeTruthy();
   });
 
   it("renders a ul element for non-empty list", () => {
     const todos: Todo[] = [{ id: "1", text: "Task", completed: false }];
-    const { container } = render(<C todos={todos} filter="all" />);
+    const { container } = render(<View todos={todos} />);
     expect(container.querySelector("ul.todo-list")).toBeTruthy();
   });
 
@@ -38,7 +39,9 @@ describe("TodoList", () => {
       { id: "1", text: "Active", completed: false },
       { id: "2", text: "Done", completed: true, completedAt: "2024-12-01T10:00:00Z" },
     ];
-    render(<C todos={todos} filter="active" />);
+    todoStore.setTodos(todos);
+    todoStore.setFilter("active");
+    render(<TodoList />);
     expect(screen.getByText("Active")).toBeTruthy();
     expect(screen.queryByText("Done")).toBeNull();
   });
@@ -48,7 +51,9 @@ describe("TodoList", () => {
       { id: "1", text: "Active", completed: false },
       { id: "2", text: "Done", completed: true, completedAt: "2024-12-01T10:00:00Z" },
     ];
-    render(<C todos={todos} filter="completed" />);
+    todoStore.setTodos(todos);
+    todoStore.setFilter("completed");
+    render(<TodoList />);
     expect(screen.getByText("Done")).toBeTruthy();
     expect(screen.queryByText("Active")).toBeNull();
   });

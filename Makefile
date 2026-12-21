@@ -1,7 +1,7 @@
 # Snapstore release tasks.
-# PACKAGES are in dependency order: core has no deps; url/react/form build on it.
+# PACKAGES are in dependency order: core has no deps; http/url/react/form build on it.
 # Publishing in this order means each package's deps are already on the registry.
-PACKAGES := core url react form
+PACKAGES := core http url react form
 
 .DEFAULT_GOAL := help
 
@@ -40,4 +40,4 @@ $(addprefix publish-,$(PACKAGES)): publish-%: build ## Publish one package, e.g.
 	cd packages/$* && npm publish
 
 deprecate-old: ## Point the old @thalesfp/snapstate at the new packages
-	npm deprecate "@thalesfp/snapstate" "Renamed. Install @snapstore/core, @snapstore/react, @snapstore/form, @snapstore/url"
+	npm deprecate "@thalesfp/snapstate" "Renamed. Install @snapstore/core, @snapstore/react, @snapstore/form, @snapstore/http, @snapstore/url"

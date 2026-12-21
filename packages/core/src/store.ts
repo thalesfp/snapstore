@@ -1,3 +1,4 @@
+import { track, tracking } from "./reactivity.js";
 import type {
   RawStore,
   StoreOptions,
@@ -10,6 +11,35 @@ import type {
 import { SubscriptionTrie } from "./trie.js";
 import { applyUpdate, getAtPath, storedValue } from "./structural.js";
 import { createComputed } from "./computed.js";
+
+// The store takes ownership of plain data. Skip host objects (File, Date,
+// class instances) and remember shared branches across immutable updates.
+declare const process: { env: { NODE_ENV?: string } };
+// Bundlers replace the complete expression, even when the browser has no
+// process global. Native ESM with no build mode skips development checks.
+const protect = (() => {
+  try {
+    return process.env.NODE_ENV === "production" ? undefined : createProtection();
+  } catch {
+    return undefined;
+  }
+})();
+
+function createProtection() {
+  const protectedObjects = new WeakSet<object>();
+  return function freeze(value: unknown): void {
+    if (!value || typeof value !== "object") return;
+    const proto = Object.getPrototypeOf(value);
+    if (!Array.isArray(value) && proto !== Object.prototype && proto !== null) return;
+    if (protectedObjects.has(value)) return;
+    protectedObjects.add(value);
+    for (const key of Reflect.ownKeys(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (descriptor && "value" in descriptor) freeze(descriptor.value);
+    }
+    Object.freeze(value);
+  };
+}
 
 // Keep revision tracking internal so existing RawStore implementations still work.
 export interface VersionedStore<T extends object> extends RawStore<T> {
@@ -36,7 +66,9 @@ export function createVersionedStore<T extends object>(
 ): VersionedStore<T> {
   const { autoBatch = true } = options;
 
+  let destroyed = false;
   let state: T = initialState;
+  protect?.(state);
   let revision = 0;
   const trie = new SubscriptionTrie();
 
@@ -78,14 +110,17 @@ export function createVersionedStore<T extends object>(
   function get(): T;
   function get<P extends string>(path: P): GetByPath<T, P>;
   function get(path?: string): unknown {
-    if (path === undefined || path === "") { return state; }
-    return getAtPath(state, path);
+    if (!path) return getSnapshot();
+    const value = getAtPath(state, path);
+    if (tracking()) track(subscribe, () => getAtPath(state, path), value);
+    return value;
   }
 
   function set<P extends string>(
     path: P,
     value: Updater<GetByPath<T, P>>,
   ): void {
+    if (destroyed) return;
     if (path === "") {
       throw new Error("Cannot set with an empty path. Use a specific path to update state.");
     }
@@ -93,6 +128,7 @@ export function createVersionedStore<T extends object>(
     // Resizing also changes length or removes subscribed descendants.
     state = applyUpdate(state, path, value, parent => pendingPaths.add(parent));
     if (state !== prev) {
+      protect?.(state);
       revision++;
       pendingPaths.add(path);
       scheduleFlush();
@@ -124,6 +160,7 @@ export function createVersionedStore<T extends object>(
   }
 
   function getSnapshot(): T {
+    if (tracking()) track(subscribe, () => state, state);
     return state;
   }
 
@@ -132,6 +169,7 @@ export function createVersionedStore<T extends object>(
   }
 
   function notify(): void {
+    if (destroyed) return;
     revision++;
     trie.notifyAll();
   }
@@ -148,6 +186,7 @@ export function createVersionedStore<T extends object>(
   }
 
   function destroy(): void {
+    destroyed = true;
     trie.clear();
     pendingPaths.clear();
   }

@@ -8,3 +8,5 @@
 * [Forms](forms.md)
 * [URL Parameters](url-params.md)
 * [Advanced](advanced.md)
+* [Upgrading from 0.11](migration.md)
+* [Formal checks and replay](../verification/README.md)

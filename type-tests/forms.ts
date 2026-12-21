@@ -6,7 +6,7 @@ const form = new SnapFormStore(z.object({ name: z.string() }), { name: "A" });
 const initial: FormState<{ name: string }> = {
   values: form.values, initial: form.values, errors: {}, submitStatus: form.getSnapshot().submitStatus,
 };
-const messages: string[] = form.formErrors;
+const messages: readonly string[] = form.formErrors;
 
 // Broad schema inputs must not erase the editable type supplied at construction.
 const numeric = z.object({ age: z.coerce.number() });
@@ -30,3 +30,9 @@ upload.setValue("tags", ["one"]);
 upload.setValue("doc", "draft.txt");
 // @ts-expect-error The schema defines string array elements.
 upload.setValue("tags", [1]);
+
+const nested = new SnapFormStore(z.object({ rows: z.array(z.object({ id: z.number() })) }), { rows: [{ id: 1 }] });
+// @ts-expect-error Replace nested form fields through actions.
+nested.values.rows[0].id = 2;
+// @ts-expect-error Field getters are also read-only.
+nested.getValue("rows").push({ id: 1 });

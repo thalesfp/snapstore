@@ -1,10 +1,9 @@
-import type { PickFn } from "@snapstore/react";
+import { connect } from "@snapstore/react";
 import { todoStore } from "../../stores";
 import type { Filter } from "../../stores";
 import { FILTER_VALUES } from "../../shared/types";
-import type { TodoState } from "./TodoStore";
 
-export function FilterBarInner({ filter }: { filter: Filter }) {
+export function FilterBarInner({ filter, onFilter, onClear }: { filter: Filter; onFilter: (filter: Filter) => void; onClear: () => void }) {
   return (
     <div className="filter-bar">
       <div className="filter-buttons">
@@ -12,19 +11,24 @@ export function FilterBarInner({ filter }: { filter: Filter }) {
           <button
             key={f}
             className={filter === f ? "active" : ""}
-            onClick={() => todoStore.setFilter(f)}
+            onClick={() => onFilter(f)}
           >
             {f}
           </button>
         ))}
       </div>
-      <button className="clear-btn" onClick={() => todoStore.clearCompleted()}>
+      <button className="clear-btn" onClick={onClear}>
         Clear completed
       </button>
     </div>
   );
 }
 
-export const FilterBar = todoStore.connect(FilterBarInner, {
-  select: (pick: PickFn<TodoState>) => ({ filter: pick("filter") }),
+export const FilterBar = connect(FilterBarInner, {
+  stores: { todoStore },
+  select: ({ todoStore }) => ({ filter: todoStore.filter }),
+  actions: ({ todoStore }) => ({
+    onFilter: (filter: Filter) => todoStore.setFilter(filter),
+    onClear: () => todoStore.clearCompleted(),
+  }),
 });

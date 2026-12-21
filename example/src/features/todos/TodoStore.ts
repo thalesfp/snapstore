@@ -1,55 +1,32 @@
-import { syncToUrl, type UrlParams } from "@snapstore/url";
-import { FILTER_VALUES } from "../../shared/types";
-import { SnapStore } from "@snapstore/react";
-import type { Subscribable } from "@snapstore/core";
-import type { Todo, CompletedTodo, Filter, User } from "../../shared/types";
+import { computed } from "@snapstore/core";
+import { HttpStore, type HttpOptions } from "@snapstore/http";
+import type { Todo, CompletedTodo, Filter } from "../../shared/types";
 
 type TodoOp = "fetch" | "add" | "toggle" | "remove" | "edit" | "clearCompleted";
 
 export interface TodoState {
   todos: Todo[];
   filter: Filter;
-  userId: string;
 }
 
-export class TodoStore extends SnapStore<TodoState, TodoOp> {
-  private unsubscribeFilter?: () => void;
+export class TodoStore extends HttpStore<TodoState, TodoOp> {
+  private removals = new Map<string, Todo>();
+  private order: string[] = [];
   private pending = new Map<string, { base: Partial<Todo>; patches: Partial<Todo>[] }>();
 
-  startFilterSync(source: UrlParams<{ filter?: string }>) {
-    this.stopFilterSync();
-    const path = window.location.pathname;
-    const read = () => {
-      if (window.location.pathname !== path) return;
-      const value = source.getSnapshot().filter;
-      this.setFilter(FILTER_VALUES.find(f => f === value) ?? "all");
-    };
-    read();
-    const stopReading = source.subscribe(read);
-    const stopWriting = syncToUrl({
-      getSnapshot: this.getSnapshot,
-      subscribe: cb => this.subscribe("filter", cb),
-    }, { params: { filter: s => s.filter === "all" ? undefined : s.filter } });
-    this.unsubscribeFilter = () => { stopReading(); stopWriting(); };
-  }
-
-  stopFilterSync() {
-    this.unsubscribeFilter?.();
-    this.unsubscribeFilter = undefined;
-  }
-
-  override destroy() {
-    this.stopFilterSync();
-    super.destroy();
-  }
-
-  constructor(auth: Subscribable<{ user: User | null }>) {
-    super({ todos: [], filter: "all", userId: "" });
-    this.derive("userId", auth, (s) => s.user?.id ?? "");
+  constructor(options?: HttpOptions, account?: () => string | null | undefined) {
+    super({ todos: [], filter: "all" }, options);
+    if (account) this.state.watch(account, (id, previous) => {
+      // A restoring session (null) may already have loaded its list.
+      // Only leaving it or changing a known owner retires pending work.
+      if (previous === undefined || (previous === null && id !== undefined)) return;
+      this.setTodos([]);
+      this.resetStatus();
+    });
   }
 
   fetchTodos() {
-    return this.api.get<Todo[]>({
+    return this.request<Todo[]>({
       key: "fetch",
       url: "/api/todos",
       onSuccess: (todos) => this.setTodos(todos),
@@ -61,8 +38,12 @@ export class TodoStore extends SnapStore<TodoState, TodoOp> {
     return this.state.get().filter;
   }
 
-  get filteredTodos(): Todo[] {
-    switch (this.state.get().filter) {
+  get filteredTodos(): readonly Todo[] {
+    return this.visible.get();
+  }
+
+  private visible = computed(() => {
+    switch (this.state.get("filter")) {
       case "active":
         return this.state.filter("todos", (t) => !t.completed);
       case "completed":
@@ -70,7 +51,7 @@ export class TodoStore extends SnapStore<TodoState, TodoOp> {
       default:
         return this.state.get("todos");
     }
-  }
+  });
 
   get completedTodos(): CompletedTodo[] {
     return this.state.filter("todos", (t): t is CompletedTodo => t.completed);
@@ -92,11 +73,15 @@ export class TodoStore extends SnapStore<TodoState, TodoOp> {
 
     if (!trimmed) return;
 
-    return this.api.post<Todo>({
+    return this.request<Todo>({
+      method: "POST",
       key: "add",
       url: "/api/todos",
       body: { text: trimmed },
       onSuccess: (todo) => {
+        // A refresh can include the new row before its POST returns.
+        if (this.removals.has(todo.id) || this.state.find("todos", row => row.id === todo.id)) return;
+        if (this.removals.size) this.order.push(todo.id);
         this.state.append("todos", todo);
       },
     });
@@ -142,37 +127,59 @@ export class TodoStore extends SnapStore<TodoState, TodoOp> {
       } else {
         changes.patches.splice(index, 1);
         const current = changes.patches.at(-1) ?? changes.base;
-        this.state.patch("todos", t => t.id === id, current);
+        const removed = this.removals.get(id);
+        if (removed) this.removals.set(id, { ...removed, ...current } as Todo);
+        else this.state.patch("todos", t => t.id === id, current);
       }
       if (!changes.patches.length) this.pending.delete(field);
     };
-    return this.api.patch({
-      key, url: `/api/todos/${id}`, body,
-      onSuccess: () => settle(true),
-      onError: () => settle(false),
+    return this.request({
+      method: "PATCH", key, itemId: id, url: `/api/todos/${id}`, body,
+    }).then(result => {
+      // Cancellation suppresses transport callbacks, but the optimistic
+      // patch must still leave its journal before another edit rolls back.
+      settle(result.ok);
+      return result;
+    }, error => {
+      settle(false);
+      throw error;
     });
   }
 
-  /** Delete a todo. Optimistic with rollback to original position. */
   removeTodo(id: string) {
-    const idx = this.state.findIndexOf("todos", (t) => t.id === id);
+    return this.removeMatching("remove", todo => todo.id === id, id);
+  }
 
-    if (idx === -1) {
-      return;
-    }
+  // Keep one ordering for all overlapping removals. A refresh replaces the
+  // map, so a late failure can never resurrect a row from an earlier list.
+  private removeMatching(key: "remove" | "clearCompleted", matches: (todo: Todo) => boolean, itemId?: string) {
+    const removed = this.state.filter("todos", matches);
+    if (!removed.length) return;
+    const pending = this.removals;
+    if (!pending.size) this.order = this.state.get("todos").map(t => t.id);
+    for (const todo of removed) pending.set(todo.id, todo);
+    this.state.remove("todos", matches);
 
-    const removed = this.state.at("todos", idx);
-
-    if (!removed) {
-      return;
-    }
-
-    this.state.removeAt("todos", idx);
-
-    return this.api.delete({
-      key: "remove",
-      url: `/api/todos/${id}`,
-      onError: () => this.state.insertAt("todos", idx, removed),
+    const settle = (restore: boolean) => {
+      if (pending !== this.removals) return;
+      const rows = restore ? new Map(this.state.get("todos").map(t => [t.id, t])) : undefined;
+      for (const { id } of removed) {
+        if (rows && !rows.has(id)) rows.set(id, pending.get(id)!);
+        pending.delete(id);
+      }
+      if (rows) this.state.set("todos", this.order.flatMap(id => rows.get(id) ?? []));
+      if (!pending.size) this.order = [];
+    };
+    return this.request({
+      key, itemId,
+      method: key === "remove" ? "DELETE" : "POST",
+      url: key === "remove" ? `/api/todos/${itemId}` : "/api/todos/clear-completed",
+    }).then(result => {
+      settle(!result.ok);
+      return result;
+    }, error => {
+      settle(true);
+      throw error;
     });
   }
 
@@ -196,27 +203,13 @@ export class TodoStore extends SnapStore<TodoState, TodoOp> {
   /** Replace the full todo list, e.g. after an initial fetch. */
   setTodos(todos: Todo[]) {
     this.pending.clear();
+    this.removals = new Map();
+    this.order = [];
     this.state.set("todos", todos);
   }
 
   /** Remove all completed todos. Optimistic with rollback. */
   clearCompleted() {
-    const removed = this.state.get("todos").entries();
-    const positions = Array.from(removed).filter(([, todo]) => todo.completed);
-    if (!positions.length) return;
-    this.state.remove("todos", (t) => t.completed);
-
-    return this.api.post({
-      key: "clearCompleted",
-      url: "/api/todos/clear-completed",
-      onError: () => this.state.set("todos", todos => {
-        const restored = todos.slice();
-        const ids = new Set(todos.map(t => t.id));
-        for (const [index, todo] of positions) {
-          if (!ids.has(todo.id)) restored.splice(index, 0, todo);
-        }
-        return restored;
-      }),
-    });
+    return this.removeMatching("clearCompleted", t => t.completed);
   }
 }

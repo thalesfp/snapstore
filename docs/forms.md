@@ -5,43 +5,42 @@ description: Zod-powered form stores with validation, DOM binding, and async sub
 
 # Forms
 
-`SnapFormStore<V, K, Output = V>` extends the React-enabled `SnapStore` with Zod validation, DOM binding, and a submit lifecycle. Use it whenever the main concern is form values, validation, and submission.
+Use `FormStore` from `@snapstore/form/plain` for plain data, Zod validation and submission without DOM declarations. `SnapFormStore` from `@snapstore/form` adds native input registration. Both accept store options such as `autoBatch` in their third argument and require Zod 4+. Neither requires React.
 
-```typescript
-import { SnapFormStore } from "@snapstore/form";
-```
+## Creating a form
 
-Requires `zod >= 4` as a peer dependency.
-
-## Creating a Form Store
-
-```typescript
+```ts
 import { z } from "zod";
 import { SnapFormStore } from "@snapstore/form";
+import { createHttpClient, type HttpClient } from "@snapstore/http";
 
 const schema = z.object({
   name: z.string().min(1, "Name is required"),
   email: z.string().email("Invalid email"),
 });
 
-type Values = z.infer<typeof schema>;
-
-class ContactForm extends SnapFormStore<Values, "save"> {
-  constructor() {
+class ContactForm extends SnapFormStore<z.infer<typeof schema>, "save"> {
+  constructor(private client: HttpClient) {
     super(schema, { name: "", email: "" }, { validationMode: "onBlur" });
   }
 
   save() {
-    return this.submit("save", async (values) => {
-      await this.http.request("/api/contacts", { method: "POST", body: values });
+    return this.submitResult("save", async (values, ctx) => {
+      try {
+        return await this.client.request("/contacts", {
+          method: "POST", body: values, signal: ctx.signal,
+        });
+      } catch (error) {
+        return ctx.fail(error);
+      }
     });
   }
 }
 
-const form = new ContactForm();
+const form = new ContactForm(createHttpClient());
 ```
 
-Inside a `submit` handler, use `this.http` for the request. The submit is already tracked under the key, so `this.api.*` with the same key would double-track it.
+The injected client handles transport. The form owns the operation. Replace the client with a fake to test the same action in Node.
 
 ### Transformed schemas
 
@@ -71,19 +70,23 @@ The third constructor argument sets when field validation runs:
 
 ## Binding to Inputs
 
-`register(field)` returns props to spread onto native form elements. It handles refs, initial values, and event binding:
+`register(field)` returns input props for a native element. Pass them to the view through the connection.
 
 ```tsx
-function ContactFormView({ errors }: { errors: FormErrors<Values> }) {
+type Binding = ReturnType<typeof form.register>;
+function ContactFormView(props: {
+  name: Binding;
+  email: Binding;
+  submitting: boolean;
+  error?: string;
+  onSave(): void;
+}) {
   return (
-    <form onSubmit={(e) => { e.preventDefault(); form.save()?.catch(() => {}); }}>
-      <input {...form.register("name")} />
-      {errors.name && <span>{errors.name[0]}</span>}
-
-      <input {...form.register("email")} type="email" />
-      {errors.email && <span>{errors.email[0]}</span>}
-
-      <button type="submit">Save</button>
+    <form onSubmit={event => { event.preventDefault(); props.onSave(); }}>
+      <input {...props.name} />
+      <input {...props.email} type="email" />
+      {props.error && <span role="alert">{props.error}</span>}
+      <button type="submit" disabled={props.submitting}>Save</button>
     </form>
   );
 }
@@ -131,26 +134,11 @@ Comparison is aware of `Date` objects and arrays, so a date field is not dirty j
 
 ## Submission
 
-`submit(key, handler)` validates first. If validation fails, it returns `undefined` without calling the handler. Otherwise it runs the handler with the parsed values under status tracking:
+`submitResult(key, handler)` validates and returns a typed [result](./async-http.md). Invalid input returns the schema error without sending a request and clears previous success. The form tracks field and pathless validation errors separately from expected operation errors. The same key ignores duplicates by default. Pass `"latest"` as the third argument for intentional replacement.
 
-```typescript
-save() {
-  return this.submit("save", async (values) => {
-    await this.http.request("/api/save", { method: "POST", body: values });
-  });
-}
-```
+The handler receives parsed output and the operation context. After awaiting work, guard writes with `ctx.commit`. Use `ctx.fail` to mark a transport failure. Unexpected throws reject. The most recent submission attempt owns the snapshot’s `submitStatus`. An invalid replacement clears this feedback, while an earlier in-flight save still reports its own outcome under `getStatus(key)`. `getStatus(key)` exposes each operation independently.
 
-The most recently started submission owns `submitStatus` even when different keys overlap. You can inspect each key through `getStatus`. Resetting the form or the active key clears the summary and prevents a late completion from restoring it. A reset does not abort the handler's own work.
-
-```typescript
-form.getStatus("save").status.isLoading; // true during submission
-```
-
-Two practices to follow:
-
-- **Handle the returned promise.** It rejects when the handler throws; await it in `try/catch` or attach `.catch()`, even if your UI reads the outcome from status.
-- **Disable the submit button while `isLoading`.** Submissions are not deduplicated automatically; a double click runs the handler twice.
+The compatibility `submit(key, handler)` returns `undefined` on invalid or duplicate submission. Otherwise it returns a void promise that rejects on handler failure.
 
 ## Reset and Clear
 
@@ -169,14 +157,19 @@ form.setInitialValues({ name: "Pre-filled" });
 
 ## Connecting to React
 
-`SnapFormStore` is a full `SnapStore`, so `connect()` works as usual. Map errors, dirty state, and submit status into props:
-
 ```tsx
-const ConnectedForm = form.connect(ContactFormView, (s) => ({
-  errors: s.errors,
-  isDirty: s.isDirty,
-  submitting: s.getStatus("save").status.isLoading,
-}));
-```
+import { connect } from "@snapstore/react";
 
-For a form that should reset every time it mounts, wrap it with `SnapStore.scoped()` and a factory that builds a fresh form store.
+const Contact = connect(ContactFormView, {
+  stores: { form },
+  select: ({ form }) => ({
+    submitting: form.getStatus("save").isLoading,
+    error: form.errors.name?.[0] ?? form.errors.email?.[0] ?? form.getStatus("save").error ?? undefined,
+  }),
+  actions: ({ form }) => ({
+    name: form.register("name"),
+    email: form.register("email"),
+    onSave: () => form.save(),
+  }),
+});
+```

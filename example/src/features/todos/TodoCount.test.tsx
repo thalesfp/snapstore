@@ -1,18 +1,19 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 
+import { todoStore } from "../../stores";
 import type { Todo } from "../../shared/types";
 
-import { TodoCountInner as C } from "./TodoCount";
+import { TodoCount, TodoCountInner as View } from "./TodoCount";
 
 describe("TodoCount", () => {
   it("shows singular form for 1 item", () => {
-    render(<C todos={[{ id: "1", text: "A", completed: false }]} />);
+    render(<View remaining={1} />);
     expect(screen.getByText("1 item left")).toBeTruthy();
   });
 
   it("shows plural form for 0 items", () => {
-    render(<C todos={[]} />);
+    render(<View remaining={0} />);
     expect(screen.getByText("0 items left")).toBeTruthy();
   });
 
@@ -25,7 +26,8 @@ describe("TodoCount", () => {
       { id: "5", text: "E", completed: false },
       { id: "6", text: "F", completed: false },
     ];
-    render(<C todos={todos} />);
+    todoStore.setTodos(todos);
+    render(<TodoCount />);
     expect(screen.getByText("5 items left")).toBeTruthy();
   });
 });

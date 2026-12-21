@@ -1,10 +1,7 @@
-import type { PickFn } from "@snapstore/react";
+import { connect } from "@snapstore/react";
 import { todoStore } from "../../stores";
-import type { Todo } from "../../stores";
-import type { TodoState } from "./TodoStore";
 
-export function TodoCountInner({ todos }: { todos: Todo[] }) {
-  const remaining = todos.filter((t) => !t.completed).length;
+export function TodoCountInner({ remaining }: { remaining: number }) {
   return (
     <span className="todo-count">
       {remaining} {remaining === 1 ? "item" : "items"} left
@@ -12,6 +9,7 @@ export function TodoCountInner({ todos }: { todos: Todo[] }) {
   );
 }
 
-export const TodoCount = todoStore.connect(TodoCountInner, {
-  select: (pick: PickFn<TodoState>) => ({ todos: pick("todos") }),
+export const TodoCount = connect(TodoCountInner, {
+  stores: { todoStore },
+  select: ({ todoStore }) => ({ remaining: todoStore.remaining }),
 });

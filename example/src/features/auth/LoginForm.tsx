@@ -1,26 +1,29 @@
-import { loginFormStore } from "../../stores";
+import { connect } from "@snapstore/react";
+import { loginFormStore, authStore } from "../../stores";
 
-function LoginFormInner({ isLoading, error }: { isLoading: boolean; error: string | null }) {
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    // The connected error prop displays failures from the tracked operation.
-    void loginFormStore.login()?.catch(() => {});
-  };
+interface LoginProps {
+  isLoading: boolean;
+  error: string | null;
+  email: ReturnType<typeof loginFormStore.register>;
+  password: ReturnType<typeof loginFormStore.register>;
+  onLogin(): void;
+}
 
+export function LoginFormInner({ isLoading, error, email, password, onLogin }: LoginProps) {
   return (
     <div className="login-form">
       <h1>Login</h1>
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={e => { e.preventDefault(); onLogin(); }}>
         <input
           type="email"
           placeholder="Email"
-          {...loginFormStore.register("email")}
+          {...email}
           disabled={isLoading}
         />
         <input
           type="password"
           placeholder="Password"
-          {...loginFormStore.register("password")}
+          {...password}
           disabled={isLoading}
         />
         <button type="submit" disabled={isLoading}>
@@ -32,10 +35,16 @@ function LoginFormInner({ isLoading, error }: { isLoading: boolean; error: strin
   );
 }
 
-export const LoginForm = loginFormStore.connect(LoginFormInner, {
-  props: (s: typeof loginFormStore) => ({
-    isLoading: s.getStatus("login").status.isLoading,
-    error: s.getStatus("login").error,
+export const LoginForm = connect(LoginFormInner, {
+  stores: { loginFormStore, authStore },
+  select: ({ authStore }) => ({
+    isLoading: authStore.getStatus("login").isLoading,
+    error: authStore.getStatus("login").error,
   }),
-  cleanup: (s: typeof loginFormStore) => s.clear(),
+  actions: ({ loginFormStore: form }) => ({
+    email: form.register("email"),
+    password: form.register("password"),
+    onLogin: () => form.login(),
+  }),
+  cleanup: ({ loginFormStore }) => loginFormStore.clear(),
 });

@@ -8,15 +8,17 @@ export default defineConfig({
   resolve: {
     alias: {
       "@snapstore/core": packageEntry("core"),
+      "@snapstore/http": packageEntry("http"),
       "@snapstore/url": packageEntry("url"),
       "@snapstore/react": packageEntry("react"),
+      "@snapstore/form/plain": fileURLToPath(new URL("./packages/form/src/form.ts", import.meta.url)),
       "@snapstore/form": packageEntry("form"),
     },
   },
   test: {
     globals: true,
     environment: "jsdom",
-    include: ["tests/**/*.test.ts"],
+    include: ["tests/**/*.test.{ts,mjs}"],
   },
   bench: {
     include: ["tests/bench.bench.ts"],

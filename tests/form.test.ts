@@ -2,9 +2,8 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { z } from "zod";
 import { SnapFormStore, getObjectSchema, getBaseSchemaType } from "@snapstore/form";
 import type { FormState } from "@snapstore/form";
-import { setHttpClient } from "@snapstore/core";
 import { asyncStatus } from "@snapstore/core";
-import type { HttpClient, StateAccessor } from "@snapstore/core";
+import type { StateAccessor } from "@snapstore/core";
 
 const schema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -370,12 +369,6 @@ describe("SnapFormStore", () => {
   });
 
   describe("submit", () => {
-    beforeEach(() => {
-      setHttpClient({
-        request: (async () => {}) as HttpClient["request"],
-      });
-    });
-
     it("returns undefined when validation fails", () => {
       const handler = vi.fn();
       const result = form.submit("save", handler);

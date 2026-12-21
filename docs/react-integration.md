@@ -1,178 +1,58 @@
----
-title: React Integration
-description: Connect stores to React components with the connect HOC and scoped stores
----
+# React integration
 
-# React Integration
+Keep business logic in a plain store. The connection supplies data and stable callbacks to a view. Start with the [counter](../README.md#quick-start).
 
-Import from `@snapstore/react` to get React-aware stores with `connect()` and `SnapStore.scoped()`.
+## Shared and scoped stores
 
-```typescript
-import { SnapStore } from "@snapstore/react";
-```
-
-## Which form to use
-
-- **`select`**: the component needs specific state fields. Subscribes to those paths only, so unrelated changes never re-render it. This is the default choice.
-- **`props` mapper**: the component needs derived or combined values, store getters, or `getStatus()`. Runs on every store change and skips re-renders via shallow equality of the result.
-- **`SnapStore.scoped()`**: the store is used by exactly one component and should reset on every mount (detail pages, modals, wizards).
-- **Shared singleton + `connect()`**: two or more components need the same data.
-
-## Creating a Store
-
-```typescript
-interface AppState {
-  count: number;
-  user: { name: string };
-}
-
-class AppStore extends SnapStore<AppState> {
-  constructor() {
-    super({ count: 0, user: { name: "" } });
-  }
-
-  get count() {
-    return this.state.get("count");
-  }
-
-  increment() {
-    this.state.set("count", (prev) => prev + 1);
-  }
-}
-
-const appStore = new AppStore();
-```
-
-Notice the pattern: components will call `increment()`, not write state themselves. Keeping writes inside store methods keeps the logic testable and the components dumb.
-
-## connect() with select
-
-For top-level keys, pass an array. Each key becomes a prop:
+Pass an existing instance to share it. Pass a factory to create a fresh instance for each mount. A connection can mix the two.
 
 ```tsx
-const ConnectedTodos = todoStore.connect(TodoView, {
-  select: ["todos", "filter"],
-});
-```
+import { connect } from "@snapstore/react";
 
-For nested paths, use the callback form with `pick`:
-
-```tsx
-const ConnectedName = userStore.connect(NameDisplay, {
-  select: (pick) => ({
-    name: pick("user.name"),
-    avatar: pick("user.avatar"),
+const Row = connect(RowView, {
+  stores: { todos, editor: () => new TodoEditorStore(todos) },
+  select: ({ todos, editor }, { id }: { id: string }) => ({
+    ...editor.getSnapshot(),
+    saving: todos.getStatus("edit", id).isLoading,
+  }),
+  actions: ({ editor }, { id }: { id: string }) => ({
+    onSave: () => editor.save(id),
+    onCancel: () => editor.cancel(),
+    onChange: (text: string) => editor.change(text),
   }),
 });
 ```
 
-Paths are captured once when `connect()` runs, so `select` must always pick the same set of paths. No conditionals inside `select`. If you need dynamic selection, use the `props` mapper.
+The parent supplies `id`. The view receives it alongside the selected values and callbacks. See the [complete editor](../example/src/features/todos/TodoItem.tsx). You can render the view in a test with plain values and callback spies.
 
-## connect() with a props mapper
+- `select` tracks reads from core stores, including computed values and operation status. Explicit sources such as `createUrlParams()` also work. External sources need a stable `getSnapshot()` until their data changes. Use a getter for a specific path when you only need one field. The connection compares mapped props shallowly. Put derived arrays in a cached calculation.
+- `actions` binds methods to the current stores and parent props. It stays stable while those inputs are unchanged. Read live state inside the action.
+- Shared instances survive unmount. The connection releases its subscriptions and destroys each scoped store after cleanup. Factories run in an effect, so scoped content shows the loading component or nothing during server rendering. Shared connections support server rendering. Create independent stores per server request.
 
-The shorthand form takes the mapper as the second argument:
-
-```tsx
-function Counter({ count }: { count: number }) {
-  return <span>{count}</span>;
-}
-
-const ConnectedCounter = appStore.connect(Counter, (store) => ({
-  count: store.count,
-}));
-```
-
-The component re-renders only when the mapped values change under shallow comparison. That comparison is per-key reference equality, so avoid creating fresh arrays or objects in the mapper (`todos.filter(...)` creates a new array every time and defeats the check). Derive such values in the store with `computed`, or map the raw array and filter during render.
-
-Own props pass through untouched:
+## Mount, route changes and cleanup
 
 ```tsx
-<ConnectedCounter label="Total" />  // label reaches the component alongside count
-```
-
-## Async data loading
-
-Add `fetch` to load data on mount, plus `loading` and `error` components for the in-between states. Works with both `select` and `props`:
-
-```tsx
-const ConnectedProfile = userStore.connect(UserProfile, {
-  select: ["user"],
-  fetch: (store) => store.loadUser(),
-  loading: () => <div>Loading...</div>,
-  error: ({ error }) => <div>Error: {error}</div>,
+const Detail = connect(DetailView, {
+  stores: { detail: () => new TodoDetailStore({ httpClient }) },
+  select: ({ detail }) => ({ ...detail.getSnapshot() }),
+  deps: ({ id }) => [id],
+  fetch: ({ detail }, { id }) => detail.fetchTodo(id),
+  loading: () => <p>Loading…</p>,
+  error: ({ error }) => <p role="alert">{error}</p>,
 });
 ```
 
-### Config options
+`setup(stores, own)` runs before `fetch(stores, own)`. A change in `deps(own)` triggers cleanup and runs them again. `cleanup(stores, own)` also runs on unmount. The connection ignores results for previous routes. A fetch may return a void promise or a typed result. Rejected promises and expected errors display the error component. Cancellation, supersession and ignored duplicates clear the loading guard. For shared, overlapping loads, select the store's live `getStatus` to render ongoing work.
 
-| Option | Description |
-| --- | --- |
-| `select` / `props` | What the component receives (pick one) |
-| `fetch` | Async function on mount and when `deps` change |
-| `loading` | Component while `fetch` runs |
-| `error` | Component when `fetch` rejects; receives `{ error }` |
-| `setup` | Sync side-effect before `fetch` |
-| `cleanup` | Runs on unmount, and before re-running on `deps` change |
-| `deps` | `(props, params) => unknown[]`; re-runs lifecycle when values change |
-| `urlParams` | A `createUrlParams()` source; typed params flow into `fetch`, `setup`, `deps` |
-| `template` | Layout component wrapped around the output |
+Use `template` to wrap the rendered view in a layout. For route-specific search parameters, start and stop a [navigation adapter](./url-params.md) in lifecycle callbacks. See [TodoApp](../example/src/features/todos/TodoApp.tsx).
 
-All lifecycle options are StrictMode-safe.
+## Existing React subclasses
 
-## Dependencies (`deps`)
+The compatibility `SnapStore` from `@snapstore/react` retains `store.connect(View, mapper)`, `store.connect(View, config)` and `SnapStore.scoped(View, config)`.
 
-Re-run `fetch` when a prop or URL param changes:
+- `select: ["name"]` subscribes to those keys. `select: pick => ({ name: pick("user.name") })` captures a **fixed** set of paths once.
+- `props: store => ({ ... })` supports dynamic reads and status. It runs on each notification and shallowly compares the result.
+- `factory` supplies the scoped store. `template` receives mapped props and children. Configurations with `fetch` inject `status` and `error`.
+- `urlParams` supplies an explicit subscribable source for `setup`, `fetch` and `deps`. Without it the parameters are empty.
 
-```tsx
-const ProjectDetail = projectStore.connect(ProjectView, {
-  select: ["project"],
-  fetch: (store, props) => store.fetchProject(props.id),
-  cleanup: (store) => store.reset(),
-  deps: (props) => [props.id],
-  loading: () => <Skeleton />,
-});
-```
-
-Return primitives from `deps` (`[props.id]`, `[params.filter]`). Returning a fresh object, or the whole `params` object, makes every render look like a change and refetches in a loop.
-
-## scoped() for component-scoped stores
-
-`SnapStore.scoped()` creates the store on mount and destroys it on unmount. Prefer it whenever the store serves exactly one component; each mount starts from clean state and nothing needs manual reset.
-
-```tsx
-const TodoDetail = SnapStore.scoped(TodoDetailView, {
-  factory: () => new TodoDetailStore(),
-  props: (store) => ({ todo: store.getSnapshot().todo }),
-  fetch: (store, props) => store.fetchTodo(props.id),
-  deps: (props) => [props.id],
-  loading: () => <div>Loading...</div>,
-});
-```
-
-Every mounted instance gets its own store, so two `TodoDetail` components on screen never share state. All lifecycle options work the same as in `connect()`. StrictMode-safe: the store is created in an effect so paired mount/unmount cycles create and destroy cleanly.
-
-If a second component later needs the same data, promote the store to a shared singleton and switch to `connect()`.
-
-## Template wrapping
-
-`template` wraps the connected component in a layout. The template receives the same mapped props plus `children`, and renders only after the fetch guards, so `children` is always the ready component:
-
-```tsx
-function TodoLayout({ remaining, children }: { remaining: number; children: React.ReactNode }) {
-  return (
-    <div className="app">
-      <h1>Todos ({remaining})</h1>
-      {children}
-    </div>
-  );
-}
-
-const TodoApp = todoStore.connect(TodoAppInner, {
-  select: ["remaining"],
-  fetch: (s) => s.loadTodos(),
-  template: TodoLayout,
-  loading: () => <Skeleton />,
-});
-```
-
-Works with `props`, `select`, and `scoped`.
+For new stores, use the standalone function so the same class also works without React.

@@ -139,3 +139,63 @@ test("history navigation updates the filter without reloading todos", async ({ p
   await expect(page.locator(".todo-item")).toHaveCount(2);
   expect(reloads).toBe(0);
 });
+
+test("a failed edit affects only its own row and can be retried", async ({ page }) => {
+  const rows = page.locator(".todo-item");
+  await expect(rows).toHaveCount(3);
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let patches = 0;
+  await page.route("**/api/todos/*", async route => {
+    if (route.request().method() === "PATCH" && ++patches === 1) {
+      await waiting;
+      await route.fulfill({ status: 503, json: { message: "offline" } });
+    } else await route.continue();
+  });
+  const first = rows.first();
+  const second = rows.nth(1);
+  await first.locator(".todo-text").dblclick();
+  const input = first.locator(".edit-input");
+  await input.fill("Try again");
+  await input.press("Enter");
+  await expect(first.locator(".save-spinner")).toBeVisible();
+  await expect(second.locator(".save-spinner")).toHaveCount(0);
+  await second.locator(".todo-text").dblclick();
+  await second.locator(".edit-input").fill("Independent draft");
+  release();
+  await expect(first.getByRole("alert")).toHaveText("offline");
+  await expect(input).toHaveValue("Try again");
+  await expect(second.locator(".edit-input")).toHaveValue("Independent draft");
+  await second.locator(".edit-input").press("Escape");
+  await input.press("Enter");
+  await expect(first.locator(".todo-text")).toHaveText("Try again");
+  expect(patches).toBe(2);
+});
+
+test("Escape then reopen and blur submits once", async ({ page }) => {
+  const row = page.locator(".todo-item").first();
+  let patches = 0;
+  page.on("request", request => { if (request.method() === "PATCH") patches++; });
+  await row.locator(".todo-text").dblclick();
+  await row.locator(".edit-input").press("Escape");
+  await row.locator(".todo-text").dblclick();
+  await row.locator(".edit-input").fill("After escape");
+  await page.getByRole("heading", { name: "Todos" }).click();
+  await expect(row.locator(".todo-text")).toHaveText("After escape");
+  expect(patches).toBe(1);
+});
+
+test("a corrected draft saves on blur after Enter failed validation", async ({ page }) => {
+  const row = page.locator(".todo-item").first();
+  let patches = 0;
+  page.on("request", request => { if (request.method() === "PATCH") patches++; });
+  await row.locator(".todo-text").dblclick();
+  const input = row.locator(".edit-input");
+  await input.fill("");
+  await input.press("Enter");
+  await expect(row.getByRole("alert")).toHaveText("Enter a todo");
+  await input.fill("Valid correction");
+  await page.getByRole("heading", { name: "Todos" }).click();
+  await expect(row.locator(".todo-text")).toHaveText("Valid correction");
+  expect(patches).toBe(1);
+});

@@ -1,6 +1,6 @@
 {
   "name": "@snapstore/core",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Core class-based reactive stores for Snapstore: dot-path state, path-aware subscriptions, structural sharing",
   "type": "module",
   "main": "./dist/index.cjs",

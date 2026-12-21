@@ -1,5 +1,6 @@
+import { httpClient } from "../../stores";
 import { Link } from "react-router";
-import { SnapStore } from "@snapstore/react";
+import { connect } from "@snapstore/react";
 import { TodoDetailStore } from "./TodoDetailStore";
 import { TodoDetailLayout } from "./TodoDetailLayout";
 import { TodoDetailError } from "./TodoDetailError";
@@ -11,7 +12,7 @@ function TodoDetailInner({
 }: {
   id: string;
   todo: Todo | null;
-  activity: Activity[];
+  activity: readonly Activity[];
 }) {
   return (
     <>
@@ -43,16 +44,12 @@ function TodoDetailInner({
   );
 }
 
-export const TodoDetail = SnapStore.scoped(TodoDetailInner, {
-  factory: () => new TodoDetailStore(),
-  props: (store: TodoDetailStore) => {
-    const snapshot = store.getSnapshot();
-    return { todo: snapshot.todo, activity: snapshot.activity };
-  },
+export const TodoDetail = connect(TodoDetailInner, {
+  stores: { detail: () => new TodoDetailStore({ httpClient }) },
+  select: ({ detail }) => ({ ...detail.getSnapshot() }),
   template: TodoDetailLayout,
   loading: () => <div className="loading-spinner" />,
   error: TodoDetailError,
-  fetch: (store: TodoDetailStore, props: { id: string }) =>
-    store.fetchTodo(props.id),
-  deps: (props: { id: string }) => [props.id],
+  fetch: ({ detail }, props) => detail.fetchTodo(props.id),
+  deps: props => [props.id],
 });

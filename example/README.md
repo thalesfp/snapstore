@@ -6,7 +6,7 @@ This example app demonstrates how Snapstore fits together in a small React appli
 
 - Shared app-level stores for auth, account data, and todos
 - `SnapFormStore` for login and todo input workflows
-- `SnapStore.scoped()` for per-page todo detail state
+- Standalone `connect` with shared todos, per-row editor factories and scoped detail state
 - URL filter state via `createUrlParams()` and `syncToUrl()`
 - A local mock API for login, profile updates, and todo CRUD
 - Unit tests for stores and components plus Playwright end-to-end coverage
@@ -44,11 +44,11 @@ npm run test:e2e
 ## Project Structure
 
 - `src/app/App.tsx`: App shell and route composition
-- `src/stores.ts`: Shared store instances and the URL parameter source
+- `src/stores.ts`: Application store instances and browser persistence
 - `src/features/auth/`: Auth store, login form store, and login UI
 - `src/features/todos/`: Todo list, route-scoped filter synchronization, input, detail page, and scoped detail store
 - `src/features/account/`: Profile form/store flow
-- `src/shared/http.ts`: HTTP client/default header setup
+- `src/app/createStores.ts` creates isolated clients, live authorization headers and filter synchronization
 - `server/index.ts`: Local Hono mock API used during development and e2e tests
 - `e2e/`: Playwright coverage for auth, todos, detail views, and account flows
 

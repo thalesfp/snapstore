@@ -1,24 +1,24 @@
+// @vitest-environment node
 import { describe, it, expect, beforeEach } from "vitest";
-import { setHttpClient, type HttpClient } from "@snapstore/react";
+import { type HttpClient } from "@snapstore/http";
 import { TodoStore } from "./TodoStore";
 
 let nextMockId = 1;
 
-setHttpClient({
+const client: HttpClient = {
   request: (async (url: string, init?: { method?: string; body?: unknown }) => {
     if (init?.method === "POST" && url === "/api/todos") {
       const body = init.body as { text: string };
       return { id: String(nextMockId++), text: body.text, completed: false };
     }
   }) as HttpClient["request"],
-});
+};
 
 describe("TodoStore", () => {
   let store: TodoStore;
 
   beforeEach(() => {
-    const mockAuth = { subscribe: () => { return () => {}; }, getSnapshot: () => ({ user: null }) };
-    store = new TodoStore(mockAuth);
+    store = new TodoStore({ httpClient: client });
     nextMockId = 1;
   });
 

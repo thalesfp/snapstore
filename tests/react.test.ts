@@ -140,7 +140,7 @@ describe("connect", () => {
         super({ items: [1, 2, 3, 4], showEven: false });
       }
 
-      get filtered(): number[] {
+      get filtered(): readonly number[] {
         const { items, showEven } = this.state.get();
         return showEven ? items.filter((n) => n % 2 === 0) : items;
       }
@@ -152,7 +152,7 @@ describe("connect", () => {
 
     const store = new FilterStore();
 
-    function Display({ filtered }: { filtered: number[] }) {
+    function Display({ filtered }: { filtered: readonly number[] }) {
       return createElement("span", { "data-testid": "val" }, filtered.join(","));
     }
 
@@ -231,7 +231,7 @@ describe("connect", () => {
         super({ items: ["apple", "banana", "avocado"], filter: "" });
       }
 
-      get filtered(): string[] {
+      get filtered(): readonly string[] {
         const { items, filter } = this.state.get();
         return filter ? items.filter((i) => i.startsWith(filter)) : items;
       }
@@ -243,7 +243,7 @@ describe("connect", () => {
 
     const store = new ListStore();
 
-    function Display({ filtered }: { filtered: string[] }) {
+    function Display({ filtered }: { filtered: readonly string[] }) {
       return createElement("span", { "data-testid": "val" }, filtered.join(","));
     }
 

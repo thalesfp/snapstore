@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        node-version: [20, 22, 24]
+        node-version: [20, 22, 24, 26]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,18 +26,41 @@ jobs:
       - run: npm run typecheck --workspaces
       - run: npm run test:types
       - run: npm test
+      - name: Check packed ESM and CommonJS consumers
+        if: matrix.node-version >= 24
+        run: npm run test:packages
+      - name: Check request, scheduler, form, editor and React models
+        if: matrix.node-version >= 24
+        run: npm run verify
       - name: Check individual release recipes without publishing
         run: |
-          for package in core url react form; do
+          for package in core http url react form; do
             make -n "publish-$package" | grep -Fx "cd packages/$package && npm publish"
           done
       - name: Build and test the example against the compiled packages
-        if: matrix.node-version == 24
+        if: matrix.node-version >= 24
         working-directory: example
         run: |
           npm ci
           npm run build
           npm run lint
           npm test
-          npx playwright install --with-deps --only-shell chromium
-          npm run test:e2e -- --project=chromium
+      # Playwright 1.58 can stall while unpacking Chromium. Use the same
+      # installer runtime for both jobs, then test on the matrix version.
+      - uses: actions/setup-node@v4
+        if: matrix.node-version == 26
+        with:
+          node-version: 24
+      - name: Install Chromium
+        if: matrix.node-version >= 24
+        timeout-minutes: 5
+        working-directory: example
+        run: npx playwright install --with-deps --only-shell chromium
+      - uses: actions/setup-node@v4
+        if: matrix.node-version == 26
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Run Chromium journeys
+        if: matrix.node-version >= 24
+        working-directory: example
+        run: npm run test:e2e -- --project=chromium

@@ -23,7 +23,7 @@ urlParams.getSnapshot(); // { filter: "active", page: "2" } from ?filter=active&
 
 ### With connect()
 
-The preferred integration: pass the source as the `urlParams` option and typed params flow into `fetch`, `setup`, and `deps`. Navigation re-runs them when the depended-on values change.
+With the legacy instance connection, pass the source as the `urlParams` option and typed params flow into `fetch`, `setup`, and `deps`. Navigation re-runs them when the depended-on values change.
 
 ```tsx
 const TodoApp = todoStore.connect(TodoAppView, {
@@ -71,7 +71,7 @@ const unsub = syncToUrl(todoStore, {
 
 Empty strings, `null`, and `undefined` are omitted from the URL. Use `history: "replace"` for filter-style state (no history spam) and `"push"` when each state should be a back-button stop.
 
-Each writer owns only its configured keys and their nested fields. Other query pairs, including repeated keys, retain their original encoding. Replacing a URL preserves `history.state`. Pushing creates a new entry with null state. When a router owns history entries, use replacement or route pushes through the router.
+Each writer owns only its configured keys and their nested fields. Other query pairs, including repeated keys, retain their original encoding. Both history modes preserve `history.state` and the hash. When a router owns history entries, use replacement or route pushes through the router.
 
 With `initialParams`, call `refresh()` to switch from the supplied snapshot to the current browser query, even if the URL has stayed the same since construction.
 
@@ -107,3 +107,10 @@ unsub();              // stop syncing to URL (return value of syncToUrl)
 ```
 
 For app-wide params created at module scope, cleanup is usually unnecessary; they live as long as the app.
+
+
+## Injected navigation
+
+The default browser adapter wraps `pushState` and `replaceState` while readers are active. Destroy each reader once its owner goes away. The last reader removes the wrappers it still owns. `listen: false` avoids installing listeners. Without a browser you can provide `initialParams` or a navigation adapter.
+
+Pass the same `navigation` option to both functions to use a router or an in-memory history. Its `pathname()` and `search()` read the current location, `write(search, mode)` applies a query string, and `subscribe(listener)` returns a disposer. The [example composition](../example/src/app/createStores.ts) starts and stops filter synchronization with the route.

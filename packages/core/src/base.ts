@@ -1,11 +1,12 @@
+import { track, tracking, watch } from "./reactivity.js";
 import type {
+  Snapshot,
+  DeepReadonly,
   StoreOptions,
   Listener,
   Unsubscribe,
-  OperationState,
-  HttpClient,
+  FetchAccessor,
   StateAccessor,
-  ApiAccessor,
   Subscribable,
   DotPaths,
   WriteByPath,
@@ -13,30 +14,50 @@ import type {
 import { createVersionedStore, type VersionedStore } from "./store.js";
 import { storedValue } from "./structural.js";
 import { Operations } from "./operations.js";
-import { createApi, getHttpClient } from "./http.js";
-export { setHttpClient, setDefaultHeaders } from "./http.js";
+import type { ItemId, Status } from "./operations.js";
 
 export class SnapStore<T extends object, K extends string = string> {
+  private _watchers = new Set<Unsubscribe>();
+  private _destroyed = false;
   private _store: VersionedStore<T>;
   private _operations: Operations<K>;
   private _derived: { path: string; sync: () => void; unsubscribe: Unsubscribe }[] = [];
 
-  private _httpClient: HttpClient | null;
-
-  protected get http(): HttpClient {
-    return this._httpClient ?? getHttpClient();
-  }
-
   protected readonly state: StateAccessor<T>;
-  protected readonly api: ApiAccessor<K, T>;
+  protected readonly api: FetchAccessor<K> & {
+    /** Return true if a derived state write already notified subscribers. */
+    onStatusChange?: () => boolean;
+  };
 
   constructor(initialState: T, options?: StoreOptions) {
     this._store = createVersionedStore(initialState, options);
-    this._httpClient = options?.httpClient ?? null;
 
     const store = this._store;
-    this._operations = new Operations<K>(store.notify);
-    this.api = createApi(store, this._operations, () => this.http);
+    this._operations = new Operations<K>(() => {
+      if (!this.api.onStatusChange?.()) store.notify();
+    });
+    this.api = {
+      run: (options, work) => this._operations.run(options, work),
+      fetch: async <R>({ key, fn }: { key?: K; fn: (stale: () => boolean) => Promise<R> }) => {
+        // Keep the original rejection for legacy callers, including non-Error
+        // values. The status layer still needs a normalized message.
+        let rejection: unknown;
+        const result = await this._operations.run({ key }, async context => {
+          try { return await fn(context.isStale); }
+          catch (error) {
+            rejection = error;
+            return context.fail(error);
+          }
+        });
+        if (result.ok) return result.data;
+        if ("error" in result) throw rejection;
+        if (key === undefined) {
+          const error = new Error("Operation cancelled");
+          error.name = "AbortError";
+          throw error;
+        }
+      },
+    };
 
     this.state = {
       get: store.get,
@@ -51,7 +72,16 @@ export class SnapStore<T extends object, K extends string = string> {
         });
       },
       computed: (deps, fn) => store.computed(deps, fn),
-
+      watch: (selector, callback, options) => {
+        if (this._destroyed) return () => {};
+        const stop = watch(selector, callback, options);
+        if (this._destroyed) stop();
+        else this._watchers.add(stop);
+        return () => {
+          this._watchers.delete(stop);
+          stop();
+        };
+      },
       append: (path, ...items) => {
         store.set(path as any, ((prev: any) => [...(prev as any[]), ...items]) as any);
       },
@@ -136,7 +166,7 @@ export class SnapStore<T extends object, K extends string = string> {
   }
 
   /** Return a snapshot of the current state. Compatible with React's `useSyncExternalStore`. */
-  getSnapshot = (): T => {
+  getSnapshot = (): Snapshot<T> => {
     return this._store.getSnapshot();
   };
 
@@ -146,22 +176,24 @@ export class SnapStore<T extends object, K extends string = string> {
   /** Get the async status of an operation by key. Returns `idle` if never started.
    *  The returned object is frozen and keeps a stable identity until the status
    *  changes, so it is safe to use in `connect()` prop mappings. */
-  getStatus(key: K): OperationState {
-    return this._operations.get(key);
+  getStatus(key: K, itemId?: ItemId): Status {
+    const value = this._operations.get(key, itemId);
+    if (tracking()) track(this._store.subscribe, () => this._operations.get(key, itemId), value);
+    return value;
   }
 
   /** Reset operation status to `idle`. With a key, resets that operation; without, resets all. */
-  resetStatus(key?: K): void {
-    this._operations.reset(key);
+  resetStatus(key?: K, itemId?: ItemId): void {
+    this._operations.reset(key, itemId);
   }
 
   /** Keep a local state key in sync with a value selected from an external store. Cleaned up on `destroy()`. */
   protected derive<S extends object, P extends DotPaths<T> & string>(
     localKey: P,
     source: Subscribable<S>,
-    selector: (state: S) => WriteByPath<T, P>,
+    selector: (state: Snapshot<S>) => WriteByPath<T, P> | DeepReadonly<WriteByPath<T, P>>,
   ): void {
-    let previous: WriteByPath<T, P>;
+    let previous: ReturnType<typeof selector>;
     const sync = (force: boolean) => {
       const value = selector(source.getSnapshot());
       // Preserve local edits when an unrelated source field changes. An
@@ -182,8 +214,13 @@ export class SnapStore<T extends object, K extends string = string> {
 
   /** Tear down subscriptions and cleanup. */
   destroy(): void {
+    if (this._destroyed) return;
+    this._destroyed = true;
+    this._store.destroy();
+    for (const stop of this._watchers) stop();
+    this._watchers.clear();
+    this._operations.destroy();
     for (const { unsubscribe } of this._derived) unsubscribe();
     this._derived.length = 0;
-    this._store.destroy();
   }
 }

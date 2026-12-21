@@ -1,9 +1,9 @@
 # @snapstore/core
 
-Core class-based reactive stores for [Snapstore](https://github.com/thalesfp/snapstore): typed dot-path state, path-aware subscriptions, structural sharing, and built-in async tracking. No React dependency.
+Use `SnapStore` classes for state and actions. `computed` tracks derived values, `watch` observes changes, and `this.api.run` schedules async work. Core has no runtime dependencies.
 
-```bash
+```sh
 npm install @snapstore/core
 ```
 
-See the [full documentation](https://github.com/thalesfp/snapstore#readme).
+[Usage guide](https://github.com/thalesfp/snapstore/blob/main/docs/core-concepts.md) · [Upgrading from 0.11](https://github.com/thalesfp/snapstore/blob/main/docs/migration.md)

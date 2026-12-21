@@ -9,18 +9,16 @@ import {
   forwardRef,
 } from "react";
 import { SnapStore, asyncStatus, shallowEqual } from "@snapstore/core";
-import type { StoreOptions, AsyncStatus, DotPaths, GetByPath, Subscribable } from "@snapstore/core";
-import { parseSearch, type UrlParams } from "@snapstore/url";
+import type { Snapshot, StoreOptions, AsyncStatus, DotPaths, GetByPath, Subscribable } from "@snapstore/core";
+import type { Result } from "@snapstore/core";
 
-function getUrlParams(): Record<string, unknown> {
-  if (typeof window === "undefined") return {};
-  return parseSearch(window.location.search);
-}
+type UrlParams<T extends object> = Subscribable<T>;
+export type FetchResult = void | Result<unknown>;
 
 type OwnProps = Record<string, unknown>;
 
 // Allow extra template props, but every injected view prop must be assignable.
-type Compatible<P, M> = string extends keyof M ? unknown : Pick<M, keyof M & keyof P> extends Pick<P, keyof M & keyof P>
+export type Compatible<P, M> = string extends keyof M ? unknown : Pick<M, keyof M & keyof P> extends Pick<P, keyof M & keyof P>
   ? unknown : never;
 
 /** Full connect config with required `fetch` for async data loading on mount. */
@@ -41,7 +39,7 @@ export interface ConnectConfig<S, MappedProps, Own = OwnProps, Params extends Re
    * Automatically tracks loading/error status — use `loading` and `error` to render UI for each state.
    * @example fetch: store => store.fetchTodos()
    */
-  fetch: (store: S, props: Own, params: Params) => Promise<void>;
+  fetch: (store: S, props: Own, params: Params) => Promise<FetchResult>;
   /**
    * Parse URL search params and pass them as the `params` argument to `fetch`, `setup`, and `deps`.
    * @example urlParams: { filter: "string" }  // ?filter=active → params.filter === "active"
@@ -112,7 +110,7 @@ export interface SelectConnectConfig<T extends object, S, MappedProps, Own = Own
    * When provided, enables `loading` and `error` UI.
    * @example fetch: store => store.fetchTodos()
    */
-  fetch?: (store: S, props: Own, params: Params) => Promise<void>;
+  fetch?: (store: S, props: Own, params: Params) => Promise<FetchResult>;
   /** Parse URL search params and pass them as `params` to `fetch`, `setup`, and `deps`. */
   urlParams?: UrlParams<Params>;
   /** Sync side-effect called on mount and whenever `deps` change. Runs before `fetch`. */
@@ -131,7 +129,7 @@ export interface SelectConnectConfig<T extends object, S, MappedProps, Own = Own
 
 /** `SelectConnectConfig` variant where `fetch` is required — enables loading/error UI. */
 export interface SelectFetchConnectConfig<T extends object, S, MappedProps, Own = OwnProps, Params extends Record<string, unknown> = Record<string, unknown>> extends SelectConnectConfig<T, S, MappedProps, Own, Params> {
-  fetch: (store: S, props: Own, params: Params) => Promise<void>;
+  fetch: (store: S, props: Own, params: Params) => Promise<FetchResult>;
 }
 
 /**
@@ -147,14 +145,14 @@ export interface SelectArrayConnectConfig<
   Params extends Record<string, unknown> = Record<string, unknown>,
 > {
   select: [...Keys];
-  fetch?: (store: S, props: Own, params: Params) => Promise<void>;
+  fetch?: (store: S, props: Own, params: Params) => Promise<FetchResult>;
   urlParams?: UrlParams<Params>;
   setup?: (store: S, props: Own, params: Params) => void;
   cleanup?: (store: S, props: Own) => void;
   deps?: (props: Own, params: Params) => unknown[];
   loading?: React.ComponentType;
   error?: React.ComponentType<{ error: string }>;
-  template?: React.ComponentType<Pick<T, Keys[number]> & { children: React.ReactNode }>;
+  template?: React.ComponentType<Pick<Snapshot<T>, Keys[number]> & { children: React.ReactNode }>;
 }
 
 /** `SelectArrayConnectConfig` variant where `fetch` is required — enables loading/error UI. */
@@ -165,7 +163,7 @@ export interface SelectArrayFetchConnectConfig<
   Own = OwnProps,
   Params extends Record<string, unknown> = Record<string, unknown>,
 > extends SelectArrayConnectConfig<T, S, Keys, Own, Params> {
-  fetch: (store: S, props: Own, params: Params) => Promise<void>;
+  fetch: (store: S, props: Own, params: Params) => Promise<FetchResult>;
 }
 
 /**
@@ -185,7 +183,7 @@ export interface ScopedConfig<S, MappedProps, Own = OwnProps, Params extends Rec
    * When provided, enables `loading` and `error` UI.
    * @example fetch: store => store.fetchTodos()
    */
-  fetch?: (store: S, ownProps: Own, params: Params) => Promise<void>;
+  fetch?: (store: S, ownProps: Own, params: Params) => Promise<FetchResult>;
   /** Parse URL search params and pass them as `params` to `fetch`, `setup`, and `deps`. */
   urlParams?: UrlParams<Params>;
   /** Sync side-effect called on mount and whenever `deps` change. Runs before `fetch`. */
@@ -204,11 +202,11 @@ export interface ScopedConfig<S, MappedProps, Own = OwnProps, Params extends Rec
 
 /** `ScopedConfig` variant where `fetch` is required — enables loading/error UI. */
 export interface ScopedFetchConfig<S, MappedProps, Own = OwnProps, Params extends Record<string, unknown> = Record<string, unknown>> extends ScopedConfig<S, MappedProps, Own, Params> {
-  fetch: (store: S, ownProps: Own, params: Params) => Promise<void>;
+  fetch: (store: S, ownProps: Own, params: Params) => Promise<FetchResult>;
 }
 
 interface FetchConfig<S> {
-  fetchFn?: (store: S) => Promise<void>;
+  fetchFn?: (store: S) => Promise<FetchResult>;
   deps?: unknown[];
   loadingComponent?: React.ComponentType;
   errorComponent?: React.ComponentType<{ error: string }>;
@@ -221,7 +219,7 @@ interface FetchState {
 
 const idleFetchState: FetchState = { status: asyncStatus("idle"), error: null };
 
-function useFetchLifecycle<S>(store: S, config: FetchConfig<S>): FetchState {
+export function useFetchLifecycle<S>(store: S, config: FetchConfig<S>): FetchState {
   const { fetchFn, deps } = config;
 
   // The dependency identity changes during render, before effects can reset status.
@@ -238,7 +236,11 @@ function useFetchLifecycle<S>(store: S, config: FetchConfig<S>): FetchState {
     Promise.resolve()
       .then(() => { if (!cancelled) return fetchFn(store); })
       .then(
-        () => publish({ status: asyncStatus("ready"), error: null }),
+        outcome => {
+          if (!outcome || outcome.ok) publish({ status: asyncStatus("ready"), error: null });
+          else if ("error" in outcome) publish({ status: asyncStatus("error"), error: outcome.error.message });
+          else publish(idleFetchState);
+        },
         (e) => publish({
           status: asyncStatus("error"),
           error: e instanceof Error ? e.message : "Unknown error",
@@ -247,16 +249,17 @@ function useFetchLifecycle<S>(store: S, config: FetchConfig<S>): FetchState {
     return () => { cancelled = true; };
   }, [request]);
 
-  return result?.request === request ? result.state : idleFetchState;
+  if (result?.request === request) return result.state;
+  return fetchFn ? { status: asyncStatus("loading"), error: null } : idleFetchState;
 }
 
-function renderFetchGuard<S>(
+export function renderFetchGuard<S>(
   asyncState: FetchState,
   config: FetchConfig<S>,
 ): React.ReactElement | null {
   const { fetchFn, loadingComponent, errorComponent } = config;
   if (!fetchFn) { return null; }
-  if (loadingComponent && (asyncState.status.isIdle || asyncState.status.isLoading)) {
+  if (loadingComponent && asyncState.status.isLoading) {
     return createElement(loadingComponent);
   }
   if (errorComponent && asyncState.status.isError) {
@@ -276,11 +279,12 @@ function wrapWithTemplate(
   return inner;
 }
 
-function useLifecycle<S>(
+export function useLifecycle<S>(
   store: S,
   setupFn: ((store: S) => void) | undefined,
   cleanupFn: ((store: S) => void) | undefined,
   deps?: unknown[],
+  scoped = false,
 ): void {
   const generation = useRef(0);
   useEffect(() => {
@@ -296,7 +300,9 @@ function useLifecycle<S>(
     });
     return () => {
       active = false;
-      if (started) {
+      // A scoped store is destroyed synchronously by the next cleanup.
+      // Its factory already ran after the StrictMode probe mount.
+      if (started || (scoped && !setupFn)) {
         cleanupFn?.(store);
       } else if (!setupFn && cleanupFn) {
         // Cleanup-only connections still need teardown on immediate unmount.
@@ -309,7 +315,7 @@ function useLifecycle<S>(
 }
 
 interface LifecycleConfig<S> {
-  fetchFn?: (store: S, props: OwnProps, params: Record<string, unknown>) => Promise<void>;
+  fetchFn?: (store: S, props: OwnProps, params: Record<string, unknown>) => Promise<FetchResult>;
   getParams: () => Record<string, unknown>;
   urlParamsSource?: Subscribable<Record<string, unknown>>;
   setupFn?: (store: S, props: OwnProps, params: Record<string, unknown>) => void;
@@ -337,7 +343,7 @@ function buildLifecycleConfig<S>(config: ConnectLifecycleInput<S>): LifecycleCon
   const up = config.urlParams;
   return {
     fetchFn: config.fetch,
-    getParams: up ? () => up.getSnapshot() : getUrlParams,
+    getParams: up ? () => up.getSnapshot() : noopGetSnapshot,
     urlParamsSource: up,
     setupFn: config.setup,
     cleanupFn: config.cleanup,
@@ -449,13 +455,13 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
   /** Wire a component with array-based `select` shorthand plus async `fetch`. Top-level keys only. */
   connect<P extends object, Keys extends readonly (keyof T & string)[], Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: SelectArrayFetchConnectConfig<T, this, Keys, Omit<P, Keys[number] | "status" | "error">, Params> & Compatible<P, Pick<T, Keys[number]>>,
+    config: SelectArrayFetchConnectConfig<T, this, Keys, Omit<P, Keys[number] | "status" | "error">, Params> & Compatible<P, Pick<Snapshot<T>, Keys[number]>>,
   ): React.FC<Omit<P, Keys[number] | "status" | "error">>;
   /** Wire a component with array-based `select` shorthand. Top-level keys only.
    *  @example store.connect(View, { select: ["user", "todos"] }) */
   connect<P extends object, Keys extends readonly (keyof T & string)[], Params extends OwnProps = OwnProps>(
     Component: React.ComponentType<P>,
-    config: SelectArrayConnectConfig<T, this, Keys, Omit<P, Keys[number]>, Params> & Compatible<P, Pick<T, Keys[number]>>,
+    config: SelectArrayConnectConfig<T, this, Keys, Omit<P, Keys[number]>, Params> & Compatible<P, Pick<Snapshot<T>, Keys[number]>>,
   ): React.FC<Omit<P, Keys[number]>>;
   /** Wire a component with granular `select` subscriptions plus async `fetch` for mount-time init. */
   connect<P extends object, MappedProps extends Record<string, unknown>, Params extends OwnProps = OwnProps>(
@@ -577,7 +583,7 @@ export class ReactSnapStore<T extends object, K extends string = string> extends
       const bound = bindLifecycle(ownProps as OwnProps, lcConfig);
       const deps = [...(bound.deps ?? []), store];
       const mappedProps = useMappedProps(store, config.props);
-      useLifecycle(store as S, store ? bound.setupFn : undefined, store ? bound.cleanupFn : undefined, deps);
+      useLifecycle(store as S, store ? bound.setupFn : undefined, store ? bound.cleanupFn : undefined, deps, true);
 
       // Register destruction after lifecycle cleanup. Creating in an effect
       // pairs every instance with destruction even during StrictMode probes.

@@ -78,3 +78,51 @@ SnapStore.scoped(numericView, {
     const filter: string | undefined = params.filter;
   },
 });
+
+import { connect } from "@snapstore/react";
+import { SnapStore as CoreStore, type Subscribable } from "@snapstore/core";
+
+const plain = new CoreStore({ rows: [{ id: 2 }] });
+const source: Subscribable<{ rows: { id: number }[] }> = plain;
+// @ts-expect-error Public snapshots are deeply readonly.
+source.getSnapshot().rows[0].id++;
+// @ts-expect-error Raw getters protect nested arrays.
+tree.get("children").push({ id: "a", children: [] });
+// @ts-expect-error The full snapshot is protected.
+plain.getSnapshot().rows.pop();
+tree.set("children", rows => {
+  // @ts-expect-error Updaters must not mutate the old array.
+  rows.reverse();
+  return [...rows];
+});
+
+const multi = connect((_props: { id: string; n: number; save(): void }) => null, {
+  stores: { plain, local: () => new CoreStore({ saved: false }) },
+  select: ({ plain }) => ({ n: plain.getSnapshot().rows.length }),
+  actions: ({ local }) => ({ save: () => local.resetStatus() }),
+  deps: own => [own.id],
+});
+multi({ id: "1" });
+// @ts-expect-error Missing own prop.
+multi({});
+// @ts-expect-error Injected props have to match the view.
+connect(view, { stores: { plain }, select: () => ({ name: 42 }) });
+
+type Entries = { items: { tags: string[] }[] };
+class List extends CoreStore<Entries> {
+  constructor(source: CoreStore<Entries>) {
+    super({ items: [] });
+    this.derive("items", source, s => s.items);
+    this.state.set("items", source.getSnapshot().items);
+    // @ts-expect-error The inner elements still need to be strings.
+    this.state.set("items", [{ tags: [123] }]);
+  }
+  watch(id: number) { return id; }
+  onStatusChange(name: string) { return name; }
+  run(): Promise<number | undefined> {
+    return this.api.fetch({ key: "load", fn: async () => 42 });
+  }
+  unkeyed(): Promise<number> {
+    return this.api.fetch({ fn: async () => 42 });
+  }
+}

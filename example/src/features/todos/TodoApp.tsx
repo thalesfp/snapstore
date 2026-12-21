@@ -1,4 +1,5 @@
-import { todoStore, urlParams } from "../../stores";
+import { connect } from "@snapstore/react";
+import { todoStore, filterSync } from "../../stores";
 import { TodoInput } from "./TodoInput";
 import { TodoList } from "./TodoList";
 import { FilterBar } from "./FilterBar";
@@ -26,11 +27,12 @@ function TodoAppTemplate({ children }: { children: React.ReactNode }) {
   );
 }
 
-export const TodoApp = todoStore.connect(TodoAppInner, {
+export const TodoApp = connect(TodoAppInner, {
+  stores: { todoStore },
   select: () => ({}),
-  setup: store => store.startFilterSync(urlParams),
-  cleanup: store => store.stopFilterSync(),
-  fetch: store => store.fetchTodos(),
+  setup: () => filterSync.start(),
+  cleanup: () => filterSync.stop(),
+  fetch: ({ todoStore }) => todoStore.fetchTodos(),
   template: TodoAppTemplate,
   loading: () => <div className="app"><div className="loading-spinner" /></div>,
   error: ({ error }) => <p>Error: {error}</p>,

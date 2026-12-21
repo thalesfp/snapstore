@@ -5,7 +5,11 @@ description: Cross-store sync, standalone usage, TypeScript types, and performan
 
 # Advanced
 
-## Cross-Store Synchronization with derive()
+## Cross-store synchronization
+
+Prefer [computed values and watchers](./core-concepts.md#computed-values-and-watchers) when reading another store. Existing `derive` bindings keep a separate writable copy. Use this only when the local copy has independent meaning.
+
+### Compatibility with derive()
 
 Keep a local state path in sync with a value from another store. The preferred setup injects the source through the constructor, so the store never imports a concrete singleton and stays testable with a mock:
 
@@ -97,7 +101,7 @@ import type {
   GetByPath,       // Extract the nested type at a dot-path
   AsyncStatus,     // { value, isIdle, isLoading, isReady, isError }
   OperationState,  // { status: AsyncStatus, error: string | null }
-  HttpClient,      // { request<R>(url, init?) => Promise<R> }
+  Result, Status,  // caller outcome and observable operation state
   Subscribable,    // { subscribe(cb), getSnapshot() }
   ComputedRef,     // { get(), destroy() }
 } from "@snapstore/core";
@@ -131,7 +135,7 @@ These two types are what make `state.get`/`state.set` fully typed; use them to b
 
 - **Structural sharing**: unchanged subtrees keep reference identity across updates, so shallow comparisons are reliable change signals.
 - **Batched notifications**: all synchronous `set()` calls in one flush produce at most one call per listener.
-- **Select mode** in `connect()` subscribes to specific paths, so unrelated changes never reach the component.
+- **Selection** in `connect()` tracks reads and shallowly compares props. Prefer narrow path getters.
 - **Computed refs** compare dependency references on each read and recompute only when a dependency actually changed. Reads are always fresh, with no notification lag.
 - **Take-latest** ensures a superseded response never overwrites newer data at a `target` path.
 - **`getStatus` returns frozen, identity-stable objects**, so mapping status into props costs nothing between status changes.
