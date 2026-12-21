@@ -148,3 +148,52 @@ it.each([true, false])("preserves non-Error fetch rejections (keyed %s)", async 
   await expect(store.load(async () => { throw cause; }, keyed)).rejects.toBe(cause);
   if (keyed) expect(store.getStatus("job").hasErrors).toBe(true);
 });
+
+it.each([true, false])("keeps invalid replacement feedback independent of the old save (success %s)", async ok => {
+  vi.resetModules();
+  const model = await import("../verification/submission.tla");
+  const form = new FormStore(z.object({ name: z.string().min(1) }), { name: "Ada" });
+  const compare = () => {
+    expect(form.getSnapshot().submitStatus.status.value).toBe(model.feedback);
+    expect(form.isValid).toBe(!model.invalid);
+    expect(form.getStatus("save").isLoading).toBe(Boolean(model.pending));
+  };
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const save = form.submitResult("save", async (_, ctx) => {
+    await gate;
+    if (!ok) ctx.fail("offline");
+  });
+  model.submit(true);
+  compare();
+  form.setValue("name", "");
+  const send = vi.fn();
+  expect((await form.submitResult("save", send, "latest")).ok).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  model.submit(false);
+  compare();
+  release();
+  expect((await save).ok).toBe(ok);
+  model.reply(1, ok);
+  compare();
+  expect(form.getStatus("save").hasErrors).toBe(!ok);
+  form.reset();
+  model.reset();
+  compare();
+});
+
+it("preserves the protected status binding for prevalidated form subclasses", async () => {
+  class Existing extends FormStore<{ name: string }> {
+    send() {
+      this.syncSubmitStatus("send");
+      return this.api.fetch({ key: "send", fn: async () => 42 });
+    }
+  }
+  const form = new Existing(z.object({ name: z.string() }), { name: "Ada" });
+  const call = form.send();
+  expect(form.getSnapshot().submitStatus.status.isLoading).toBe(true);
+  expect(await call).toBe(42);
+  expect(form.getSnapshot().submitStatus.status.isReady).toBe(true);
+  form.resetStatus("send");
+  expect(form.getSnapshot().submitStatus.status.isIdle).toBe(true);
+});

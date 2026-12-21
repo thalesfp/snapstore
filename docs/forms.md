@@ -136,7 +136,7 @@ Comparison is aware of `Date` objects and arrays, so a date field is not dirty j
 
 `submitResult(key, handler)` validates and returns a typed [result](./async-http.md). Invalid input returns the schema error without sending a request and clears previous success. The form tracks field and pathless validation errors separately from expected operation errors. The same key ignores duplicates by default. Pass `"latest"` as the third argument for intentional replacement.
 
-The handler receives parsed output and the operation context. After awaiting work, guard writes with `ctx.commit`. Use `ctx.fail` to mark a transport failure. Unexpected throws reject. The most recently started submission owns the snapshot's `submitStatus`. `getStatus(key)` exposes each operation independently.
+The handler receives parsed output and the operation context. After awaiting work, guard writes with `ctx.commit`. Use `ctx.fail` to mark a transport failure. Unexpected throws reject. The most recent submission attempt owns the snapshot’s `submitStatus`. An invalid replacement clears this feedback, while an earlier in-flight save still reports its own outcome under `getStatus(key)`. `getStatus(key)` exposes each operation independently.
 
 The compatibility `submit(key, handler)` returns `undefined` on invalid or duplicate submission. Otherwise it returns a void promise that rejects on handler failure.
 

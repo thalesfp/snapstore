@@ -321,10 +321,13 @@ export class FormStore<
 
   private prepare() {
     const parsed = this.parseForm();
-    if (!parsed.success) {
-      if (this.submitKey !== undefined && !this.getStatus(this.submitKey).isLoading) {
-        this.resetStatus(this.submitKey);
-      }
+    if (!parsed.success && this.submitKey !== undefined) {
+      // Detach feedback without cancelling a save that may already be
+      // committed. Its operation key still tracks it.
+      const previous = this.submitKey;
+      this.submitKey = undefined;
+      this.state.set("submitStatus", { status: asyncStatus("idle"), error: null });
+      if (!this.getStatus(previous).isLoading) this.resetStatus(previous);
     }
     return parsed;
   }
@@ -341,9 +344,14 @@ export class FormStore<
     return this.runSubmission(key, context => handler(parsed.data, context), strategy);
   }
 
+  /** Bind the next tracked operation to submitStatus for existing subclasses. */
+  protected syncSubmitStatus(key: K): void {
+    this.submitKey = key;
+  }
+
   /** For actions that already validated the draft. */
   protected runSubmission<R>(key: K, work: (context: OperationContext) => R | Promise<R>, strategy: "ignore" | "latest" = "ignore") {
-    this.submitKey = key;
+    this.syncSubmitStatus(key);
     return this.api.run({ key, strategy }, work);
   }
 
