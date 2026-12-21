@@ -32,11 +32,6 @@ export class AuthStore extends HttpStore<AuthState, "login" | "restore"> {
     });
   }
 
-  async login(email: string, password: string) {
-    const result = await this.signIn(email, password);
-    if (!result.ok && "error" in result) throw result.error;
-  }
-
   logout() {
     this.resetStatus();
     this.storage?.removeItem(TOKEN_KEY);

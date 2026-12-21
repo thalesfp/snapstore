@@ -141,15 +141,15 @@ describe("TodoStore", () => {
     });
   });
 
-  describe("completedCount", () => {
+  describe("completedTodos", () => {
     it("counts completed todos", async () => {
       await store.addTodo("A");
       await store.addTodo("B");
-      expect(store.completedCount).toBe(0);
+      expect(store.completedTodos).toHaveLength(0);
 
       await store.toggleTodo("1");
       await store.toggleTodo("2");
-      expect(store.completedCount).toBe(2);
+      expect(store.completedTodos).toHaveLength(2);
     });
   });
 

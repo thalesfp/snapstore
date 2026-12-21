@@ -62,11 +62,6 @@ export class TodoStore extends HttpStore<TodoState, TodoOp> {
     return this.state.count("todos", (t) => !t.completed);
   }
 
-  /** Number of completed todos. */
-  get completedCount(): number {
-    return this.state.count("todos", (t) => t.completed);
-  }
-
   /** Create a todo via the API. No-ops if text is blank. */
   addTodo(text: string) {
     const trimmed = text.trim();
