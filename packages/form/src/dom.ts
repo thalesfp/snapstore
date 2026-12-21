@@ -1,31 +1,9 @@
-import type { z } from "zod";
 import { storedValue, type Snapshot } from "@snapstore/core";
-import { FormStore, getBaseSchemaType, INNER_TYPE_WRAPPERS, type Editable } from "./form.js";
+import { FormStore, type Editable } from "./form.js";
+import { arrayItemType, blankNumber, acceptsNull } from "./schema.js";
 
 /** Union of native form elements supported by `register()`. */
 export type FormElement = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-
-// isNullable() parses null, which a required coerced number accepts as zero.
-// Inspect the input wrappers without running coercion, refinements or defaults.
-function blankNumber(schema?: z.ZodType): number | null | undefined {
-  let nullable = false;
-  let required = false;
-  while (schema) {
-    const def = schema._zod.def as { type: string; innerType?: z.ZodType; in?: z.ZodType };
-    if (def.type === "pipe") {
-      schema = def.in;
-      continue;
-    }
-    if (!INNER_TYPE_WRAPPERS.has(def.type)) break;
-    if (def.type === "nullable") nullable = true;
-    if (def.type === "nonoptional") required = true;
-    if (!required && (def.type === "optional" || def.type === "default" || def.type === "prefault")) {
-      return undefined;
-    }
-    schema = def.innerType;
-  }
-  return nullable ? null : NaN;
-}
 
 /** Optional native input binding for a schema-backed form. */
 export class SnapFormStore<
@@ -118,25 +96,6 @@ export class SnapFormStore<
     return this.state.get(`values.${field}` as any);
   }
 
-  private getArrayItemType(field: string): string {
-    const initial = this.initialValues;
-    const val = initial[field];
-    if (Array.isArray(val) && val.length > 0) return typeof val[0];
-    if (this.objectSchema) {
-      let schema: any = this.objectSchema.shape[field];
-      while (schema?._zod?.def) {
-        if (schema._zod.def.type === "array") {
-          const itemType = getBaseSchemaType(schema._zod.def.element);
-          if (itemType) return itemType;
-          break;
-        }
-        schema = schema._zod.def.innerType ?? schema._zod.def.in;
-        if (!schema) break;
-      }
-    }
-    return "string";
-  }
-
   private getRadioValue(field: string): string | undefined {
     const set = this._radioRefs.get(field);
     if (!set) return undefined;
@@ -158,8 +117,7 @@ export class SnapFormStore<
     return full.slice(0, 10);
   }
 
-  private coerceStringValue(field: string, raw: string): unknown {
-    const typ = this.getFieldType(field);
+  private coerceStringValue(field: string, raw: string, typ = this.getFieldType(field)): unknown {
     if (typ === "number") {
       if (raw !== "") return Number(raw);
       return blankNumber(this.objectSchema?.shape[field]);
@@ -199,20 +157,19 @@ export class SnapFormStore<
       // or change event makes an empty list an explicit removal.
       if (this.selectedFiles.has(el)) {
         if (el.multiple) return [];
-        const schema = this.objectSchema?.shape[field] as z.ZodType | undefined;
-        return this.initialValues[field] === null || schema?.isNullable() ? null : undefined;
+        return this.initialValues[field] === null || acceptsNull(this.objectSchema?.shape[field]) ? null : undefined;
       }
       return this.values[field];
     }
     const typ = this.getFieldType(field);
     if (typ === "boolean") { return (el as HTMLInputElement).checked; }
     if (typ === "array" && el instanceof HTMLSelectElement && el.multiple) {
-      const itemType = this.getArrayItemType(field);
+      const itemType = arrayItemType(this.objectSchema?.shape[field], this.initialValues[field]);
       return Array.from(el.selectedOptions, (o) =>
         itemType === "number" ? (o.value === "" ? NaN : Number(o.value)) : o.value,
       );
     }
-    return this.coerceStringValue(field, el.value);
+    return this.coerceStringValue(field, el.value, typ);
   }
 
   private *registeredFields() {

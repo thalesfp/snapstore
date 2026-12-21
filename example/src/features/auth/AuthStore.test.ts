@@ -33,16 +33,20 @@ describe("AuthStore", () => {
     expect(store.user).toBeNull();
   });
 
-  describe("login", () => {
+  describe("signIn", () => {
     it("sets token and user on success", async () => {
-      await store.login(VALID_EMAIL, VALID_PASSWORD);
+      const result = await store.signIn(VALID_EMAIL, VALID_PASSWORD);
+      expect(result).toEqual({ ok: true, data: { token: MOCK_TOKEN, user: MOCK_USER } });
+      expect(store.getStatus("login").status.isReady).toBe(true);
       expect(store.token).toBe(MOCK_TOKEN);
       expect(store.user).toEqual(MOCK_USER);
       expect(store.isAuthenticated).toBe(true);
     });
 
     it("sets error status on invalid credentials", async () => {
-      await expect(store.login("wrong@email.com", "wrong")).rejects.toThrow("Invalid credentials");
+      const result = await store.signIn("wrong@email.com", "wrong");
+      expect(result).toEqual({ ok: false, error: Error("Invalid credentials") });
+      expect(store.user).toBeNull();
       expect(store.getStatus("login").status.isError).toBe(true);
       expect(store.getStatus("login").error).toBe("Invalid credentials");
       expect(store.isAuthenticated).toBe(false);
@@ -51,7 +55,7 @@ describe("AuthStore", () => {
 
   describe("logout", () => {
     it("clears token and user", async () => {
-      await store.login(VALID_EMAIL, VALID_PASSWORD);
+      await store.signIn(VALID_EMAIL, VALID_PASSWORD);
       store.logout();
       expect(store.token).toBeNull();
       expect(store.user).toBeNull();

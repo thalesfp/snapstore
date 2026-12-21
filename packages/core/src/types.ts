@@ -133,10 +133,7 @@ export interface Subscribable<T extends object> {
   getSnapshot(): Snapshot<T>;
 }
 
-/** Methods for reading and writing store state. Accessed via `this.state` inside a `SnapStore` subclass. */
-export interface StateAccessor<T extends object> {
-  /** Watch a selector until explicitly stopped or this store is destroyed. */
-  watch: typeof import("./reactivity.js").watch;
+interface SharedStateMethods<T extends object> {
   /** Return the full state object. */
   get(): Snapshot<T>;
   /**
@@ -163,18 +160,24 @@ export interface StateAccessor<T extends object> {
    */
   batch(fn: () => void): void;
   /**
-   * Set multiple top-level keys in a single batched notification.
-   * @example this.state.merge({ firstName: "John", lastName: "Doe" })
-   */
-  merge(updates: Partial<T>): void;
-  /**
-   * Create a lazy derived value that recomputes only when its dependency paths change.
+   * Compute a value once, then recompute on read when a dependency changes.
    * @example
    * const fullName = this.state.computed(["firstName", "lastName"],
    *   s => `${s.firstName} ${s.lastName}`)
    * fullName.get() // "John Doe"
    */
   computed<V>(deps: (keyof T & string)[], fn: (state: Snapshot<T>) => V): ComputedRef<V>;
+}
+
+/** Methods for reading and writing store state. Accessed via `this.state` inside a `SnapStore` subclass. */
+export interface StateAccessor<T extends object> extends SharedStateMethods<T> {
+  /** Watch a selector until explicitly stopped or this store is destroyed. */
+  watch: typeof import("./reactivity.js").watch;
+  /**
+   * Set multiple top-level keys in a single batched notification.
+   * @example this.state.merge({ firstName: "John", lastName: "Doe" })
+   */
+  merge(updates: Partial<T>): void;
   /**
    * Append one or more items to the end of an array field.
    * @example this.state.append("items", newItem)
@@ -262,30 +265,11 @@ export interface FetchAccessor<K extends string> {
 }
 
 /** Standalone reactive store returned by `createStore()`. */
-export interface RawStore<T extends object> extends Subscribable<T> {
-  /** Return the full state object. */
-  get(): Snapshot<T>;
-  /** Read a nested value by dot-path. */
-  get<P extends DotPaths<T>>(path: P): GetByPath<T, P>;
-  get<const P extends DynamicPaths<T>>(path: P & CheckIndices<T, P>): GetByPath<T, P>;
-
-  /** Set a nested value by dot-path. Accepts a direct value or an updater function. */
-  set<P extends DotPaths<T>>(path: P, value: PathUpdate<T, P>): void;
-  set<const P extends DynamicPaths<T>>(path: P & CheckIndices<T, P>, value: PathUpdate<T, P>): void;
-
-  /** Group multiple `set()` calls into a single notification. */
-  batch(fn: () => void): void;
-
+export interface RawStore<T extends object> extends Subscribable<T>, SharedStateMethods<T> {
   /** Subscribe to all state changes. */
   subscribe(callback: Listener): Unsubscribe;
   /** Subscribe to changes at a specific dot-path. */
   subscribe(path: string, callback: Listener): Unsubscribe;
-
-  /** Return the current state (same as `get()`, required by `useSyncExternalStore`). */
-  getSnapshot(): Snapshot<T>;
-
-  /** Create a lazy derived value that recomputes only when its dependency paths change. */
-  computed<V>(deps: (keyof T & string)[], fn: (state: Snapshot<T>) => V): ComputedRef<V>;
 
   /** Force-notify all subscribers (useful after external mutations). */
   notify(): void;

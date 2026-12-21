@@ -156,3 +156,104 @@ it("keeps the replacement input bound when an older ref detaches", () => {
   replacement.value = "detached";
   expect(form.getValue("a")).toBe("new");
 });
+
+it("respects wrapper order when reading blank numbers without evaluating defaults", () => {
+  const fallback = vi.fn(() => 9);
+  const schema = z.object({
+    required: z.coerce.number().optional().nonoptional(),
+    optional: z.number().nonoptional().optional(),
+    nullable: z.number().nullable().transform(value => value ?? 5),
+    defaulted: z.number().default(fallback).readonly(),
+  });
+  const form = new SnapFormStore(schema, { required: 1, optional: 2, nullable: 3, defaulted: 4 });
+  for (const field of ["required", "optional", "nullable", "defaulted"] as const) {
+    const input = document.createElement("input");
+    input.type = "number";
+    form.register(field).ref(input);
+  }
+  expect(form.getValues()).toStrictEqual({
+    required: NaN, optional: undefined, nullable: null, defaulted: undefined,
+  });
+  expect(fallback).not.toHaveBeenCalled();
+});
+
+it("uses the array input schema for an empty multi-select and existing values otherwise", () => {
+  const field = z.array(z.number().transform(String)).optional().readonly();
+  const form = new SnapFormStore(z.object({ ids: field, labels: z.array(z.coerce.number()) }),
+    { ids: [], labels: ["1"] });
+  for (const key of ["ids", "labels"] as const) {
+    const select = document.createElement("select");
+    select.multiple = true;
+    select.add(new Option("Two", "2"));
+    form.register(key).ref(select);
+    select.options[0].selected = true;
+  }
+  expect(form.getValues()).toEqual({ ids: [2], labels: ["2"] });
+  expect(form.validate()).toEqual({ ids: ["2"], labels: [2] });
+});
+
+it("clears file inputs using declared nullability without running validation", () => {
+  const check = vi.fn(() => true);
+  const schema = z.object({
+    photo: z.file().nullable().optional().refine(check),
+    attachment: z.union([z.file(), z.null()]).optional(),
+    receipt: z.file().optional(),
+  });
+  const form = new SnapFormStore(schema, { photo: undefined, attachment: undefined, receipt: undefined });
+  for (const key of ["photo", "attachment", "receipt"] as const) {
+    const input = document.createElement("input");
+    input.type = "file";
+    const reg = form.register(key);
+    reg.ref(input);
+    reg.onChange();
+  }
+  expect(form.getValues()).toStrictEqual({ photo: null, attachment: null, receipt: undefined });
+  expect(check).not.toHaveBeenCalled();
+  expect(form.validate()).toEqual(form.getValues());
+  expect(check).toHaveBeenCalledOnce();
+});
+
+it.each([
+  ["nullable intersection", z.file().nullable().and(z.unknown()), null],
+  ["one non-nullable side", z.file().nullish().and(z.file().optional()), undefined],
+  ["lazy union member", z.union([z.lazy(() => z.file().nullable()), z.string()]), null],
+  ["ambiguous exclusive union", z.xor([z.file().nullable(), z.null()]).optional(), undefined],
+  ["narrowing pipe", z.file().nullish().pipe(z.file().optional()), undefined],
+] as const)("preserves the cleared file value with %s", (_, field, empty) => {
+  const file = new File(["x"], "test.txt");
+  const form = new SnapFormStore(z.object({ file: field }), { file });
+  const input = document.createElement("input");
+  input.type = "file";
+  const reg = form.register("file");
+  reg.ref(input);
+  reg.onChange();
+  expect(form.getValue("file")).toBe(empty);
+  expect(form.validate()).toStrictEqual({ file: empty });
+});
+
+it("defers file preprocessing and fallbacks until validation", () => {
+  const file = new File(["x"], "test.txt");
+  const preprocess = vi.fn((value: unknown) => value);
+  const fallback = vi.fn(() => file);
+  const filename = vi.fn((value: File | null) => value?.name ?? "none");
+  const form = new SnapFormStore(z.object({
+    photo: z.preprocess(preprocess, z.file().nullable()),
+    attachment: z.file().catch(fallback).optional(),
+    upload: z.file().nullable().transform(filename).pipe(z.string()),
+  }), { photo: file, attachment: file, upload: file });
+  for (const name of ["photo", "attachment", "upload"] as const) {
+    const input = document.createElement("input");
+    input.type = "file";
+    const reg = form.register(name);
+    reg.ref(input);
+    reg.onChange();
+  }
+  expect(form.getValues()).toStrictEqual({ photo: null, attachment: null, upload: null });
+  expect(preprocess).not.toHaveBeenCalled();
+  expect(fallback).not.toHaveBeenCalled();
+  expect(filename).not.toHaveBeenCalled();
+  expect(form.validate()).toStrictEqual({ photo: null, attachment: file, upload: "none" });
+  expect(preprocess).toHaveBeenCalledOnce();
+  expect(fallback).toHaveBeenCalledOnce();
+  expect(filename).toHaveBeenCalledOnce();
+});

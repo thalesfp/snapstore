@@ -148,24 +148,7 @@ A watcher compares selector values with `Object.is`. Only synchronous selector r
 
 ### Explicit dependencies
 
-`computed(deps, fn)` derives a value from state. Reads are always fresh: every `get()` compares the current dependency values against the last computation by reference and recomputes only when one changed. There is no notification lag, so reading immediately after a `set()` returns the up-to-date result.
-
-```typescript
-class CartStore extends SnapStore<{ items: { price: number }[] }> {
-  total = this.state.computed(["items"], (state) =>
-    state.items.reduce((sum, i) => sum + i.price, 0)
-  );
-
-  constructor() {
-    super({ items: [] });
-  }
-}
-
-const cart = new CartStore();
-cart.total.get(); // 0
-```
-
-Because change detection relies on reference identity, always update dependencies through `state` methods (which preserve structural sharing) rather than mutating objects in place.
+For a fixed set of keys in one store, [`this.state.computed(keys, fn)`](./store-api.md#statecomputeddeps-fn) lets you list the dependencies. Both forms of computed values reflect writes immediately, even inside a batch.
 
 ## Functional Updaters
 

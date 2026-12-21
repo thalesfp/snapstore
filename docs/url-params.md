@@ -23,26 +23,25 @@ urlParams.getSnapshot(); // { filter: "active", page: "2" } from ?filter=active&
 
 ### With connect()
 
-With the legacy instance connection, pass the source as the `urlParams` option and typed params flow into `fetch`, `setup`, and `deps`. Navigation re-runs them when the depended-on values change.
+Pass the URL source alongside other stores to [`connect`](./react-integration.md). Reading it in `select` updates the view on navigation. Repeated or nested query keys can produce arrays or objects, so check the value before displaying it.
 
 ```tsx
-const TodoApp = todoStore.connect(TodoAppView, {
-  select: ["todos"],
-  urlParams,
-  fetch: (store, props, params) => {
-    store.setFilter(params.filter ?? "all");
-    return store.loadTodos();
+import { connect } from "@snapstore/react";
+
+const FilterLabel = connect(({ filter }: { filter: string }) => <span>{filter}</span>, {
+  stores: { urlParams },
+  select: ({ urlParams }) => {
+    const { filter } = urlParams.getSnapshot();
+    return { filter: typeof filter === "string" ? filter : "all" };
   },
-  deps: (props, params) => [params.filter],
-  loading: () => <Spinner />,
 });
 ```
 
-Depend on individual values (`[params.filter]`), not the `params` object itself; the object is fresh on each read and would re-trigger every time.
+For an [existing React subclass](./react-integration.md#existing-react-subclasses), pass `urlParams` to `store.connect`. Use `deps: (_, params) => [params.filter]` to rerun setup and fetch only when the filter changes.
 
 ### With derive()
 
-To mirror a param into store state permanently, independent of any component:
+Use [`derive`](./store-api.md#derive) when the store needs a locally editable filter that resets when the URL filter changes.
 
 ```typescript
 class AppStore extends SnapStore<{ filter: string }> {

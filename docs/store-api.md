@@ -5,7 +5,19 @@ description: Full reference for scalar, array, and public store methods
 
 # Store API
 
-Create stores by extending `SnapStore<T, K>`. `T` is the state shape; `K` is a union of async operation keys (omit it or use `never` when there are none). The protected `state` accessor provides all state operations.
+Start with a `SnapStore` class. Put each business rule in a named action and call it from a view through props.
+
+| I want to… | Start with |
+| --- | --- |
+| Store and update state | [`SnapStore` and `this.state.set`](./core-concepts.md#dot-path-state-access) |
+| Calculate a value from other state | [`computed()`](./core-concepts.md#computed-values-and-watchers) |
+| Run an action when a value changes | [`this.state.watch()`](./core-concepts.md#computed-values-and-watchers) |
+| Schedule async work | [`this.api.run()`](./async-http.md) |
+| Fetch data in an `HttpStore` | [`this.request()`](./async-http.md#optional-json-transport) |
+| Pass data and actions to a React view | [`connect()`](./react-integration.md#shared-and-scoped-stores) |
+| Validate and submit a form | [`submitResult()`](./forms.md#submission) |
+
+In `SnapStore<T, K>`, `T` describes the state and the optional `K` names the async operation keys. Store methods use `this.state` to read and write values.
 
 ```typescript
 import { SnapStore } from "@snapstore/core";
@@ -71,14 +83,14 @@ this.state.merge({ count: 10, label: "updated" });
 
 ### `state.computed(deps, fn)`
 
-Creates a derived value from dependency paths. `get()` is always fresh: it compares dependency values by reference and recomputes only when one changed. Create the ref once (class field or constructor) and read it many times.
+Use [`computed()`](./core-concepts.md#computed-values-and-watchers) to track reads automatically. Use `this.state.computed` when the calculation depends on a fixed list of top-level keys in one store. It computes once at creation. Each `get()` checks those keys by reference and recalculates only if one changed.
 
 ```typescript
 const doubled = this.state.computed(["count"], (state) => state.count * 2);
 doubled.get(); // 0
 ```
 
-Call `.destroy()` on the ref if you need to freeze it early; after that, `get()` keeps returning the last value.
+After `.destroy()`, `get()` keeps returning the last value.
 
 ### `state.reset(...paths)`
 
@@ -226,15 +238,21 @@ Permanently stops writes, owned work, watchers, subscriptions and `derive` bindi
 
 ## Derive
 
-Keep a local state path in sync with a value from an external store:
+Use `this.derive` for a writable local copy that should refresh when the selected value changes. For a read-only calculation, use [`computed()`](./core-concepts.md#computed-values-and-watchers).
 
 ```typescript
-class ChildStore extends SnapStore<{ userName: string }> {
-  constructor(userStore: Subscribable<{ name: string }>) {
-    super({ userName: "" });
-    this.derive("userName", userStore, (s) => s.name);
+import { SnapStore, type Subscribable } from "@snapstore/core";
+
+class NameEditor extends SnapStore<{ draft: string }> {
+  constructor(user: Subscribable<{ name: string }>) {
+    super({ draft: "" });
+    this.derive("draft", user, s => s.name);
+  }
+
+  edit(name: string) {
+    this.state.set("draft", name);
   }
 }
 ```
 
-Uses `Object.is` to skip no-op updates. Automatically cleaned up on `destroy()`. Accepting a `Subscribable` in the constructor (instead of importing a concrete store) keeps the store testable with a minimal mock.
+Editing the draft leaves the source untouched. Unrelated updates preserve the edit. A different source name or a reset replaces the draft with the current source name. Destroying the editor releases the subscription.
