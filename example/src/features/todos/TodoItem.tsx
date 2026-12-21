@@ -1,54 +1,62 @@
-import { useState, useRef } from "react";
+import { useRef } from "react";
 import { Link } from "react-router";
-import type { OperationState } from "@snapstore/react";
-import { todoStore } from "../../stores";
-import type { Todo } from "../../stores";
+import { connect } from "@snapstore/react";
+import { TodoEditorStore } from "./TodoEditorStore";
+import { todoStore, type Todo } from "../../stores";
 
-export function TodoItemInner({ todo, editState }: { todo: Todo; editState: OperationState }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(todo.text);
+interface RowProps {
+  todo: Todo;
+  editing: boolean;
+  draft: string;
+  saving: boolean;
+  error: string | null;
+  onToggle(id: string): void;
+  onRemove(id: string): void;
+  onOpen(text: string): void;
+  onChange(text: string): void;
+  onSave(id: string): void;
+  onCancel(): void;
+}
+
+export function TodoItemInner({
+  todo, editing, draft, saving, error, onToggle, onRemove, onOpen, onChange, onSave, onCancel,
+}: RowProps) {
   const skipBlurRef = useRef(false);
-
-  const handleSave = async () => {
-    await todoStore.editTodo(todo.id, draft);
-    setEditing(false);
-  };
 
   const handleBlur = () => {
     if (skipBlurRef.current) {
       skipBlurRef.current = false;
       return;
     }
-    handleSave();
+    onSave(todo.id);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") {
       skipBlurRef.current = true;
-      handleSave();
+      onSave(todo.id);
     }
     if (e.key === "Escape") {
       skipBlurRef.current = true;
-      setDraft(todo.text);
-      setEditing(false);
+      onCancel();
     }
   };
 
-  const saving = editState.status.isLoading;
 
   return (
     <li className={`todo-item ${todo.completed ? "completed" : ""} ${saving ? "saving" : ""}`}>
       <input
         type="checkbox"
         checked={todo.completed}
-        onChange={() => todoStore.toggleTodo(todo.id)}
+        onChange={() => onToggle(todo.id)}
         disabled={saving}
       />
       {editing ? (
         <input
           className="edit-input"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => onChange(e.target.value)}
+          onFocus={() => { skipBlurRef.current = false; }}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
           disabled={saving}
@@ -56,7 +64,7 @@ export function TodoItemInner({ todo, editState }: { todo: Todo; editState: Oper
         />
       ) : (
         <>
-          <span className="todo-text" onDoubleClick={() => { setDraft(todo.text); setEditing(true); }}>
+          <span className="todo-text" onDoubleClick={() => { skipBlurRef.current = false; onOpen(todo.text); }}>
             {todo.text}
           </span>
           <Link className="detail-link" to={`/todos/${todo.id}`}>
@@ -64,10 +72,11 @@ export function TodoItemInner({ todo, editState }: { todo: Todo; editState: Oper
           </Link>
         </>
       )}
+      {error && <span role="alert">{error}</span>}
       {saving ? (
         <span className="save-spinner" />
       ) : (
-        <button className="delete-btn" onClick={() => todoStore.removeTodo(todo.id)}>
+        <button className="delete-btn" onClick={() => onRemove(todo.id)}>
           ×
         </button>
       )}
@@ -75,6 +84,18 @@ export function TodoItemInner({ todo, editState }: { todo: Todo; editState: Oper
   );
 }
 
-export const TodoItem = todoStore.connect(TodoItemInner, (store: typeof todoStore) => ({
-  editState: store.getStatus("edit"),
-}));
+export const TodoItem = connect(TodoItemInner, {
+  stores: { todoStore, editor: () => new TodoEditorStore(todoStore) },
+  select: ({ todoStore, editor }, { todo }: { todo: Todo }) => ({
+    ...editor.getSnapshot(),
+    saving: todoStore.getStatus("edit", todo.id).isLoading,
+  }),
+  actions: ({ todoStore, editor }) => ({
+    onToggle: (id: string) => todoStore.toggleTodo(id),
+    onRemove: (id: string) => todoStore.removeTodo(id),
+    onOpen: (text: string) => editor.open(text),
+    onChange: (text: string) => editor.change(text),
+    onSave: (id: string) => editor.save(id),
+    onCancel: () => editor.cancel(),
+  }),
+});

@@ -1,32 +1,21 @@
-import type { OperationState } from "@snapstore/react";
-import { todoStore, todoInputStore } from "../../stores";
+import { connect, type OperationState } from "@snapstore/react";
+import { todoStore } from "../../stores";
+import { TodoInputStore } from "./TodoInputStore";
 
 interface TodoInputProps {
   addState: OperationState;
+  input: React.InputHTMLAttributes<HTMLInputElement> & React.RefAttributes<HTMLInputElement>;
+  onSubmit(): void;
 }
 
-export function TodoInputInner({ addState }: TodoInputProps) {
+export function TodoInputInner({ addState, input, onSubmit }: TodoInputProps) {
   const adding = addState.status.isLoading;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = todoInputStore.getValue("text");
-    try {
-      await todoStore.addTodo(text);
-    } catch {
-      // Keep the draft and let addState display the tracked error.
-      return;
-    }
-    if (!todoStore.getStatus("add").status.isError) {
-      todoInputStore.clear();
-    }
-  };
-
   return (
-    <form className="todo-input" onSubmit={handleSubmit}>
+    <form className="todo-input" onSubmit={e => { e.preventDefault(); onSubmit(); }}>
       <input
         type="text"
-        {...todoInputStore.register("text")}
+        {...input}
         placeholder="What needs to be done?"
         disabled={adding}
         autoFocus
@@ -39,7 +28,8 @@ export function TodoInputInner({ addState }: TodoInputProps) {
   );
 }
 
-export const TodoInput = todoStore.connect(TodoInputInner, {
-  props: (store) => ({ addState: store.getStatus("add") }),
-  cleanup: () => todoInputStore.clear(),
+export const TodoInput = connect(TodoInputInner, {
+  stores: { todoStore, form: () => new TodoInputStore(todoStore) },
+  select: ({ todoStore }) => ({ addState: todoStore.getStatus("add") }),
+  actions: ({ form }) => ({ input: form.register("text"), onSubmit: () => form.submitTodo() }),
 });

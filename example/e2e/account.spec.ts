@@ -97,3 +97,25 @@ test("leaving the profile during a save keeps the confirmed name", async ({ page
   await expect(page.getByTestId("profile-name")).toHaveValue("Saved");
   await expect(page.locator(".profile-success")).toHaveCount(0);
 });
+
+test("saving A does not replace B while typing", async ({ page }) => {
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/account/profile", async route => {
+    const response = await route.fetch();
+    await waiting;
+    await route.fulfill({ response });
+  });
+  await page.getByRole("link", { name: "Profile" }).click();
+  const name = page.getByTestId("profile-name");
+  await name.fill("Confirmed A");
+  const save = page.getByRole("button", { name: "Save" });
+  await save.click();
+  await name.fill("Draft B");
+  release();
+  await expect(page.locator(".user-info")).toHaveText("Confirmed A");
+  await expect(name).toHaveValue("Draft B");
+  await expect(page.locator(".profile-success")).toHaveCount(0);
+  await save.click();
+  await expect(page.locator(".user-info")).toHaveText("Draft B");
+});

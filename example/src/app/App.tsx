@@ -1,4 +1,4 @@
-import { useSyncExternalStore, useCallback } from "react";
+import { connect } from "@snapstore/react";
 import { BrowserRouter, Routes, Route, Navigate, Outlet, Link } from "react-router";
 import { authStore } from "../stores";
 import type { User } from "../stores";
@@ -7,26 +7,18 @@ import { TodoDetailPage } from "../features/todos/TodoDetailPage";
 import { LoginForm } from "../features/auth/LoginForm";
 import { ProfilePage } from "../features/account/ProfilePage";
 
-function useAuthToken() {
-  const subscribe = useCallback(
-    (cb: () => void) => authStore.subscribe("token", cb),
-    [],
-  );
-  const getSnapshot = useCallback(() => authStore.token, []);
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-}
+const route = {
+  stores: { authStore },
+  select: ({ authStore: auth }: { authStore: typeof authStore }) => ({ token: auth.token }),
+};
 
-function GuestRoute() {
-  const token = useAuthToken();
-  return token ? <Navigate to="/todos" replace /> : <Outlet />;
-}
+const GuestRoute = connect(({ token }: { token: string | null }) =>
+  token ? <Navigate to="/todos" replace /> : <Outlet />, route);
 
-function ProtectedRoute() {
-  const token = useAuthToken();
-  return token ? <Outlet /> : <Navigate to="/" replace />;
-}
+const ProtectedRoute = connect(({ token }: { token: string | null }) =>
+  token ? <Outlet /> : <Navigate to="/" replace />, route);
 
-function AppLayoutInner({ user }: { user: User | null }) {
+function AppLayoutInner({ user, onLogout }: { user: User | null; onLogout: () => void }) {
   return (
     <>
       <div className="app-header">
@@ -34,7 +26,7 @@ function AppLayoutInner({ user }: { user: User | null }) {
         <Link to="/profile" className="logout-btn">
           Profile
         </Link>
-        <button className="logout-btn" onClick={() => authStore.logout()}>
+        <button className="logout-btn" onClick={onLogout}>
           Logout
         </button>
       </div>
@@ -43,8 +35,10 @@ function AppLayoutInner({ user }: { user: User | null }) {
   );
 }
 
-const AppLayout = authStore.connect(AppLayoutInner, {
-  select: ["user"],
+const AppLayout = connect(AppLayoutInner, {
+  stores: { authStore },
+  select: ({ authStore }) => ({ user: authStore.user }),
+  actions: ({ authStore }) => ({ onLogout: () => authStore.logout() }),
 });
 
 export function App() {
