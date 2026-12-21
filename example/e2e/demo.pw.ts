@@ -45,6 +45,29 @@ test.describe("touch editing", () => {
   });
 });
 
+test("profile names must contain text", async ({ page }) => {
+  await start(page);
+  await page.getByRole("link", { name: "Profile" }).click();
+  const name = page.getByTestId("profile-name");
+  await name.fill("   ");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Name is required")).toBeVisible();
+  await expect(page.getByText("Profile updated!")).toHaveCount(0);
+  await page.reload();
+  await expect(name).toHaveValue("Demo User");
+});
+
+test("unknown routes recover to the list or the guest welcome", async ({ page }) => {
+  await start(page);
+  await page.goto("./#/not-a-route");
+  await expect(page.getByText("Page not found")).toBeVisible();
+  await page.getByRole("link", { name: "Back to list" }).click();
+  await expect(page.locator(".todo-item")).toHaveCount(3);
+  await page.getByRole("button", { name: "Logout" }).click();
+  await page.goto("./#/not-a-route");
+  await expect(page.getByRole("button", { name: "Open demo" })).toBeVisible();
+});
+
 test("the static build works under the project path without an API server", async ({ page }) => {
   const calls: string[] = [];
   page.on("request", req => {

@@ -4,6 +4,7 @@ import { authStore } from "../stores";
 import type { User } from "../stores";
 import { TodoApp } from "../features/todos/TodoApp";
 import { TodoDetailPage } from "../features/todos/TodoDetailPage";
+import { TodoDetailError } from "../features/todos/TodoDetailError";
 import { LoginForm } from "../features/auth/LoginForm";
 import { ProfilePage } from "../features/account/ProfilePage";
 import { DemoHeader } from "../demo/Demo";
@@ -57,6 +58,7 @@ export function App() {
             <Route path="/todos" element={<TodoApp />} />
             <Route path="/todos/:id" element={<TodoDetailPage />} />
             <Route path="/profile" element={<ProfilePage />} />
+            <Route path="*" element={<TodoDetailError error="Page not found" />} />
           </Route>
         </Route>
       </Routes>

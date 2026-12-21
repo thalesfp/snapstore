@@ -5,7 +5,7 @@ import type { User } from "../../shared/types";
 import type { AuthStore } from "../auth/AuthStore";
 
 const profileSchema = z.object({
-  name: z.string().min(1, "Name is required"),
+  name: z.string().trim().min(1, "Name is required"),
   email: z.string().email("Invalid email"),
   notifications: z.boolean(),
   theme: z.enum(["light", "dark", "system"]),

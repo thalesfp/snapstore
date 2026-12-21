@@ -91,6 +91,18 @@ describe("AccountStore", () => {
   });
 
   describe("updateProfile", () => {
+    it("rejects whitespace-only names and saves trimmed names", async () => {
+      store.setValue("email", "sam@example.com");
+      store.setValue("name", " \t  ");
+      expect(store.updateProfile()).toBeUndefined();
+      expect(store.errors.name).toEqual(["Name is required"]);
+      expect(authStore.user).toBeNull();
+      store.setValue("name", "  Sam Lee  ");
+      await store.updateProfile();
+      expect(authStore.user?.name).toBe("Sam Lee");
+      expect(store.values.name).toBe("Sam Lee");
+    });
+
     it("does not call API when validation fails", () => {
       const result = store.updateProfile();
       expect(result).toBeUndefined();
