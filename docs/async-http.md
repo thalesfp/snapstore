@@ -71,7 +71,7 @@ if (result.ok) console.log(result.data.length);
 else if ("error" in result) console.warn(result.error.message);
 ```
 
-Choose either `target` or `onSuccess`. A GET fallback writes its value to the target on failure. The typed result still carries the error. Pass an injected `HttpClient` to use a fake, or call `createHttpClient(options)` for an untracked transport inside a form submission. The default client uses fetch and parses JSON.
+Choose either `target` or `onSuccess`. A targeted `request` checks the response and fallback types against the path. For object responses, use structured-cloneable data. The caller receives a separate readonly copy. Legacy void helpers avoid this copy. A synchronous provider exception rejects without writing a fallback. A GET fallback writes its value to the target on failure. The typed result still carries the error. Pass an injected `HttpClient` to use a fake, or call `createHttpClient(options)` for an untracked transport inside a form submission. The default client uses fetch and parses JSON.
 
 `requestAll({ key, requests })` runs requests concurrently and commits successful targets together. A request with its own `onError` is optional. Its handler handles the failure and its target stays unchanged. A required failure skips the commit, invokes the group handler if provided, and returns the failure. Exceptions from handlers and subscribers propagate.
 

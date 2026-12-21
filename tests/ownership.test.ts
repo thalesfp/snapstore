@@ -120,3 +120,56 @@ it("protects aliases on entry and keeps untouched branches and the reset baselin
   expect(form.values.rows).toBe(before.rows);
   expect(form.isDirty).toBe(false);
 });
+
+class List extends SnapStore<{ items: { text: string }[]; count: number }, "load"> {
+  load(onError?: (error: Error) => void) {
+    return this.request({ key: "load", url: "/", target: "items", fallback: [], onError });
+  }
+  loadBoth(optional: (error: Error) => void, onError?: (error: Error) => void) {
+    return this.requestAll({ key: "load", requests: [
+      { url: "/items", target: "items", onError: optional },
+      { url: "/count", target: "count" },
+    ], onError });
+  }
+}
+
+it("separates the caller's targeted response from store-owned data", async () => {
+  const request = vi.fn().mockResolvedValue([{ text: "saved" }]);
+  const store = new List({ items: [], count: 0 }, { httpClient: { request } });
+  const result = await store.load();
+  if (!result.ok) throw Error("expected success");
+  const snapshot = store.getSnapshot();
+  expect(result.data).toEqual(snapshot.items);
+  expect(result.data[0]).not.toBe(snapshot.items[0]);
+  (result.data[0] as { text: string }).text = "changed";
+  expect(snapshot.items[0].text).toBe("saved");
+});
+
+it.each(["headers", "httpClient"])("propagates a throwing %s provider without handling a transport failure", async option => {
+  const bug = Error("configuration");
+  const handler = vi.fn();
+  const store = new List({ items: [{ text: "saved" }], count: 0 }, {
+    [option]: () => { throw bug; },
+  });
+  const before = store.getSnapshot();
+  await expect(store.load(handler)).rejects.toBe(bug);
+  await expect(store.loadBoth(handler, handler)).rejects.toBe(bug);
+  expect(handler).not.toHaveBeenCalled();
+  expect(store.getSnapshot()).toBe(before);
+  expect(store.getStatus("load").hasErrors).toBe(false);
+});
+
+it("propagates a pending optional handler failure after a required batch failure", async () => {
+  const bug = Error("handler");
+  const request = vi.fn().mockRejectedValue(Error("transport"));
+  const store = new List({ items: [], count: 0 }, { httpClient: { request } });
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  let notify!: () => void;
+  const required = new Promise<void>(resolve => { notify = resolve; });
+  const call = store.loadBoth(async () => { await waiting; throw bug; }, notify);
+  await required;
+  release();
+  await expect(call).rejects.toBe(bug);
+  expect(store.getStatus("load").hasErrors).toBe(false);
+});

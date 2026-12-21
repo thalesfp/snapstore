@@ -1,5 +1,5 @@
 import { SnapStore, storedValue } from "@snapstore/core";
-import type { DotPaths, OperationContext, OperationOptions, Result } from "@snapstore/core";
+import type { DeepReadonly, WriteByPath, DotPaths, OperationContext, OperationOptions, Result } from "@snapstore/core";
 import type { ApiAccessor, HttpClient, HttpMethod, HttpOptions, HttpRequestInit } from "./types.js";
 
 export interface RequestOptions<K extends string, R> extends OperationOptions<K> {
@@ -67,6 +67,13 @@ function asError(value: unknown) {
   return value instanceof Error ? value : new Error(String(value));
 }
 
+type TargetOptions<K extends string> = Omit<RequestOptions<K, unknown>, "onSuccess"> & { onSuccess?: never };
+// For explicit response types (request<User>(...)), restrict the target to
+// paths that accept the whole response, not just one member of a union.
+type TargetFor<T, R> = {
+  [P in DotPaths<T>]: [R] extends [WriteByPath<T, P>] ? P : never;
+}[DotPaths<T>];
+
 type LegacyRequest<K extends string, T extends object> = RequestOptions<K, unknown> & { target?: DotPaths<T>; fallback?: unknown };
 
 export class HttpStore<T extends object, K extends string = string> extends SnapStore<T, K> {
@@ -77,7 +84,7 @@ export class HttpStore<T extends object, K extends string = string> extends Snap
     super(initial, options);
     this.http = createHttpClient(options);
     const send = async (method: HttpMethod, params: LegacyRequest<K, T>) => {
-      const result = await this.request({ ...params, method });
+      const result = await this.dispatch({ ...params, method }, false);
       if (!result.ok && "error" in result && !params.onError && !(method === "GET" && "fallback" in params)) {
         throw result.error;
       }
@@ -118,16 +125,32 @@ export class HttpStore<T extends object, K extends string = string> extends Snap
     return result;
   }
 
-  protected request<R = unknown>(params: RequestOptions<K, R> & { target?: DotPaths<T>; fallback?: R }): Promise<Result<R>> {
+  protected request<P extends DotPaths<T>>(params: TargetOptions<K> & {
+    target: P; fallback?: NoInfer<WriteByPath<T, P>>;
+  }): Promise<Result<DeepReadonly<WriteByPath<T, P>>>>;
+  protected request<R>(params: TargetOptions<K> & {
+    target: TargetFor<T, R>; fallback?: R;
+  }): Promise<Result<DeepReadonly<R>>>;
+  protected request<R = unknown>(params: RequestOptions<K, R> & {
+    target?: never; fallback?: never;
+  }): Promise<Result<R>>;
+  protected request(params: LegacyRequest<K, T>): Promise<Result<unknown>> {
+    return this.dispatch(params, true);
+  }
+
+  private dispatch<R>(params: RequestOptions<K, R> & { target?: DotPaths<T>; fallback?: R }, returnData: boolean): Promise<Result<R>> {
     const { method = "GET", key, itemId, target } = params;
     const strategy = params.strategy ?? (method === "GET" ? undefined : "parallel");
     return this.track({ key, itemId, strategy }, async (context, commit) => {
+      // Providers run synchronously. Only a rejected transport promise
+      // should trigger a fallback or an expected error.
+      const response = this.http.request<R>(params.url, {
+        method, signal: context.signal, headers: params.headers,
+        ...(method !== "GET" && { body: params.body }),
+      });
       let data: R;
       try {
-        data = await this.http.request<R>(params.url, {
-          method, signal: context.signal, headers: params.headers,
-          ...(method !== "GET" && { body: params.body }),
-        });
+        data = await response;
       } catch (error) {
         if (!context.isStale()) {
           if (method === "GET" && "fallback" in params && target !== undefined) {
@@ -137,8 +160,15 @@ export class HttpStore<T extends object, K extends string = string> extends Snap
         }
         return context.fail(error);
       }
-      if (target !== undefined) commit(() => this.state.set(target as never, storedValue(data) as never));
-      else if (!context.isStale() && params.onSuccess) await params.onSuccess(data);
+      if (context.isStale()) return data;
+      if (target !== undefined) {
+        // The store takes ownership of the response. Only typed callers
+        // receive a second copy. Legacy verbs return void.
+        const output = returnData && data !== null && typeof data === "object" ? structuredClone(data) : data;
+        commit(() => this.state.set(target as never, storedValue(data) as never));
+        return output;
+      }
+      if (params.onSuccess) await params.onSuccess(data);
       return data;
     });
   }
@@ -150,22 +180,36 @@ export class HttpStore<T extends object, K extends string = string> extends Snap
       const required = Symbol("required");
       const skipped = Symbol("skipped");
       let failed = false;
+      const handlers: Promise<void>[] = [];
+      const invoke = (handler: (error: Error) => void, error: Error) => {
+        const task = (async () => { await handler(error); })();
+        handlers.push(task);
+        return task;
+      };
       const requests = params.requests.map(async req => {
+        const response = this.http.request(req.url, {
+          method: req.method ?? "GET", headers: req.headers, body: req.body, signal: context.signal,
+        });
         try {
-          return await this.http.request(req.url, {
-            method: req.method ?? "GET", headers: req.headers, body: req.body, signal: context.signal,
-          });
+          return await response;
         } catch (error) {
           if (!req.onError) throw { [required]: asError(error) };
-          if (!failed && !context.isStale()) await req.onError(asError(error));
+          if (!failed && !context.isStale()) await invoke(req.onError, asError(error));
           return skipped;
         }
       });
       const results = await Promise.all(requests).catch(async error => {
         failed = true;
-        if (!error?.[required]) throw error;
-        if (!context.isStale() && params.onError) await params.onError(error[required]);
-        return context.fail(error[required]);
+        const cause = error?.[required];
+        if (cause && !context.isStale() && params.onError) invoke(params.onError, cause);
+        // A required failure must not hide exceptions from callbacks already
+        // running. Do not wait for pending transports or start late handlers.
+        const failures = (await Promise.allSettled(handlers)).flatMap(outcome =>
+          outcome.status === "rejected" ? [outcome.reason] : []);
+        if (!cause && !failures.includes(error)) failures.unshift(error);
+        if (failures.length > 1) throw new AggregateError(failures, "Batch handlers failed");
+        if (failures.length) throw failures[0];
+        return context.fail(cause);
       });
       commit(() => results.forEach((value, i) => {
         if (value !== skipped) this.state.set(params.requests[i].target as never, storedValue(value) as never);
