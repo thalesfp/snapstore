@@ -45,5 +45,22 @@ jobs:
           npm run build
           npm run lint
           npm test
-          npx playwright install --with-deps --only-shell chromium
-          npm run test:e2e -- --project=chromium
+      # Playwright 1.58 can stall while unpacking Chromium. Use the same
+      # installer runtime for both jobs, then test on the matrix version.
+      - uses: actions/setup-node@v4
+        if: matrix.node-version == 26
+        with:
+          node-version: 24
+      - name: Install Chromium
+        if: matrix.node-version >= 24
+        timeout-minutes: 5
+        working-directory: example
+        run: npx playwright install --with-deps --only-shell chromium
+      - uses: actions/setup-node@v4
+        if: matrix.node-version == 26
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Run Chromium journeys
+        if: matrix.node-version >= 24
+        working-directory: example
+        run: npm run test:e2e -- --project=chromium
