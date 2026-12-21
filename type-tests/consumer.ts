@@ -107,3 +107,20 @@ multi({ id: "1" });
 multi({});
 // @ts-expect-error Injected props have to match the view.
 connect(view, { stores: { plain }, select: () => ({ name: 42 }) });
+
+type Entries = { items: { tags: string[] }[] };
+class List extends CoreStore<Entries> {
+  constructor(source: CoreStore<Entries>) {
+    super({ items: [] });
+    this.derive("items", source, s => s.items);
+    this.state.set("items", source.getSnapshot().items);
+    // @ts-expect-error The inner elements still need to be strings.
+    this.state.set("items", [{ tags: [123] }]);
+  }
+  run(): Promise<number | undefined> {
+    return this.api.fetch({ key: "load", fn: async () => 42 });
+  }
+  unkeyed(): Promise<number> {
+    return this.api.fetch({ fn: async () => 42 });
+  }
+}

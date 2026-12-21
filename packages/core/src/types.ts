@@ -1,3 +1,5 @@
+import type { OperationContext, OperationOptions, Result } from "./operations.js";
+
 /** Possible values for an async operation's lifecycle status. */
 export type AsyncStatusValue = "idle" | "loading" | "ready" | "error";
 
@@ -82,7 +84,7 @@ export type GetByPath<T, P extends string> = DeepReadonly<ResolvePath<T, P, unde
 
 // Missing parents affect reads and the updater input, never the declared leaf.
 export type WriteByPath<T, P extends string> = ResolvePath<T, P, never>;
-type PathUpdate<T, P extends string> = WriteByPath<T, P>
+type PathUpdate<T, P extends string> = WriteByPath<T, P> | DeepReadonly<WriteByPath<T, P>>
   | ((prev: GetByPath<T, P>) => WriteByPath<T, P> | DeepReadonly<WriteByPath<T, P>>);
 
 /** Plain state is owned by the store. Treat opaque values as replace-only. */
@@ -244,10 +246,13 @@ export interface StateAccessor<T extends object> {
 }
 
 export interface FetchAccessor<K extends string> {
+  /** Run an owned action. Use context.fail for expected failures. */
+  run<R>(options: OperationOptions<K>, work: (context: OperationContext) => R | Promise<R>): Promise<Result<R>>;
   /**
    * Wrap an async operation with automatic status tracking. When `key` is omitted, no status is tracked.
    * Returns the value from `fn`. When `key` is provided and a newer call supersedes this one
    * (take-latest), the stale call resolves with `undefined`.
+   * Reset or destruction rejects an unkeyed call with AbortError.
    * @example const data = await this.api.fetch({ key: "todos", fn: async () => fetchItems() })
    */
   fetch<R = void>(params: { key: K; fn: (isStale: () => boolean) => Promise<R> }): Promise<R | undefined>;

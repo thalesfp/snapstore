@@ -101,7 +101,7 @@ export class HttpStore<T extends object, K extends string = string> extends Snap
     context: OperationContext, commit: (write: () => void) => void,
   ) => Promise<R>): Promise<Result<R>> {
     const errors: unknown[] = [];
-    const result = await this.run(options, context => task(context, write => {
+    const result = await this.api.run(options, context => task(context, write => {
       if (context.isStale()) return;
       let committed = false;
       try {

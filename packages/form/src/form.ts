@@ -344,7 +344,7 @@ export class FormStore<
   /** For actions that already validated the draft. */
   protected runSubmission<R>(key: K, work: (context: OperationContext) => R | Promise<R>, strategy: "ignore" | "latest" = "ignore") {
     this.submitKey = key;
-    return this.run({ key, strategy }, work);
+    return this.api.run({ key, strategy }, work);
   }
 
   /** Compatibility API. Invalid and duplicate submissions return undefined. */

@@ -44,6 +44,12 @@ try {
       });
     }
     if (name === "core") {
+      // Load the unmodified browser entry without a bundler providing Node globals.
+      execFileSync(process.execPath, ["--input-type=module", "-e", [
+        'delete globalThis.process',
+        'const { createStore } = await import("@snapstore/core")',
+        'if (createStore({ n: 1 }).get("n") !== 1) throw Error("Native ESM import")',
+      ].join(";")], { cwd });
       // Test elimination, not just runtime behavior. Bundle the installed
       // entry point exactly as a browser consumer would.
       for (const mode of ["production", "development"]) {

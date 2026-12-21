@@ -16,7 +16,9 @@ import { createComputed } from "./computed.js";
 // class instances) and remember shared branches across immutable updates.
 declare const process: { env: { NODE_ENV?: string } };
 // Read once. Production bundlers can eliminate both the guard and traversal.
-const protect = process.env.NODE_ENV === "production" ? undefined : createProtection();
+const protect = typeof process !== "undefined" && process.env && process.env.NODE_ENV !== "production"
+  ? createProtection()
+  : undefined;
 
 function createProtection() {
   const protectedObjects = new WeakSet<object>();

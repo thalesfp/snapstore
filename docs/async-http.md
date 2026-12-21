@@ -1,13 +1,13 @@
 # Async actions and HTTP
 
-Use `this.run` in a core store to schedule an action. The returned `Result<T>` describes this call. Read `getStatus(key, itemId?)` when rendering ongoing work.
+Use `this.api.run` in a core store to schedule an action. The returned `Result<T>` describes this call. Read `getStatus(key, itemId?)` when rendering ongoing work.
 
 ```ts
 import { SnapStore } from "@snapstore/core";
 
 class Search extends SnapStore<{ names: string[] }, "find"> {
   find(query: string, lookup: (q: string) => Promise<string[]>) {
-    return this.run({ key: "find" }, async ctx => {
+    return this.api.run({ key: "find" }, async ctx => {
       let names: string[];
       try {
         names = await lookup(query);

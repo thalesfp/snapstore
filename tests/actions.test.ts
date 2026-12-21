@@ -8,7 +8,7 @@ import { z } from "zod";
 type Key = "save" | "read";
 class Actions extends SnapStore<{ value: number }, Key> {
   call(options: OperationOptions<Key>, work: (ctx: OperationContext) => Promise<number> | number) {
-    return this.run(options, work);
+    return this.api.run(options, work);
   }
   set(value: number) { this.state.set("value", value); }
 }
@@ -118,4 +118,33 @@ it("handles validation, expected failure, duplicate, retry and reset in a plain 
   expect(form.isDirty).toBe(false);
   expect(form.values.n).toBe("");
   expect(form.getSnapshot().submitStatus.status.isIdle).toBe(true);
+});
+
+class Job extends SnapStore<object> {
+  // A public action named run worked before the scheduler was introduced.
+  run() { return this.api.fetch({ key: "job", fn: async () => 123 }); }
+  load(fn: () => Promise<string>, keyed: boolean): Promise<string | undefined> {
+    return keyed ? this.api.fetch({ key: "job", fn }) : this.api.fetch({ fn });
+  }
+}
+
+it("does not dispatch legacy fetch through a subclass run action", async () => {
+  await expect(new Job({}).run()).resolves.toBe(123);
+});
+
+it.each(["reset", "destroy"] as const)("rejects cancelled unkeyed fetch on %s", async action => {
+  const store = new Job({});
+  const unkeyed = store.load(() => new Promise(() => {}), false);
+  const keyed = store.load(() => new Promise(() => {}), true);
+  if (action === "reset") store.resetStatus();
+  else store.destroy();
+  await expect(unkeyed).rejects.toMatchObject({ name: "AbortError" });
+  await expect(keyed).resolves.toBeUndefined();
+});
+
+it.each([true, false])("preserves non-Error fetch rejections (keyed %s)", async keyed => {
+  const cause = { code: "declined" };
+  const store = new Job({});
+  await expect(store.load(async () => { throw cause; }, keyed)).rejects.toBe(cause);
+  if (keyed) expect(store.getStatus("job").hasErrors).toBe(true);
 });

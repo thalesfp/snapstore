@@ -9,7 +9,7 @@ class Shared extends SnapStore<{ owner: boolean; user: boolean; admin: boolean }
   calculate = vi.fn(() => this.state.get("admin") || this.state.get("owner") === this.state.get("user"));
   allowed = computed(this.calculate);
   flip(key: "owner" | "user" | "admin") { this.state.set(key, old => !old); }
-  load() { return this.run({ key: "load" }, ctx => ctx.fail("offline")); }
+  load() { return this.api.run({ key: "load" }, ctx => ctx.fail("offline")); }
 }
 class Editor extends SnapStore<{ edits: number }> {
   edit() { this.state.set("edits", n => n + 1); }
@@ -115,7 +115,7 @@ it("leaves shared work alive when its last view unmounts", async () => {
   let finish!: () => void;
   class Remote extends SnapStore<{ saved: boolean }> {
     save() {
-      return this.run({ key: "save" }, async ctx => {
+      return this.api.run({ key: "save" }, async ctx => {
         await new Promise<void>(resolve => { finish = resolve; });
         ctx.commit(() => this.state.set("saved", true));
       });

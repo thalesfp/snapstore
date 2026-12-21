@@ -57,7 +57,7 @@ class Scheduler extends SnapStore {
   async step(action, policy) {
     if (action === "Start") {
       const i = this.calls.length;
-      this.calls.push(this.run({ key: "save", itemId: this.items[i], strategy: policy }, async ctx => {
+      this.calls.push(this.api.run({ key: "save", itemId: this.items[i], strategy: policy }, async ctx => {
         const ok = await new Promise(resolve => { this.replies[i] = resolve; });
         if (!ok) ctx.fail("failed");
         return i;

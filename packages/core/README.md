@@ -1,6 +1,6 @@
 # @snapstore/core
 
-Use `SnapStore` classes for state and actions. `computed` tracks derived values, `watch` observes changes, and `run` schedules async work. Core has no runtime dependencies.
+Use `SnapStore` classes for state and actions. `computed` tracks derived values, `watch` observes changes, and `this.api.run` schedules async work. Core has no runtime dependencies.
 
 ```sh
 npm install @snapstore/core

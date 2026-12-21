@@ -1,6 +1,7 @@
 import { track, tracking, watch, type WatchOptions } from "./reactivity.js";
 import type {
   Snapshot,
+  DeepReadonly,
   StoreOptions,
   Listener,
   Unsubscribe,
@@ -13,7 +14,7 @@ import type {
 import { createVersionedStore, type VersionedStore } from "./store.js";
 import { storedValue } from "./structural.js";
 import { Operations } from "./operations.js";
-import type { OperationOptions, OperationContext, Result, ItemId, Status } from "./operations.js";
+import type { ItemId, Status } from "./operations.js";
 
 export class SnapStore<T extends object, K extends string = string> {
   private _watchers = new Set<Unsubscribe>();
@@ -33,12 +34,25 @@ export class SnapStore<T extends object, K extends string = string> {
       if (!this.onStatusChange()) store.notify();
     });
     this.api = {
+      run: (options, work) => this._operations.run(options, work),
       fetch: async <R>({ key, fn }: { key?: K; fn: (stale: () => boolean) => Promise<R> }) => {
-        const result = await this.run({ key }, async context => {
-          try { return await fn(context.isStale); } catch (error) { return context.fail(error); }
+        // Keep the original rejection for legacy callers, including non-Error
+        // values. The status layer still needs a normalized message.
+        let rejection: unknown;
+        const result = await this._operations.run({ key }, async context => {
+          try { return await fn(context.isStale); }
+          catch (error) {
+            rejection = error;
+            return context.fail(error);
+          }
         });
         if (result.ok) return result.data;
-        if ("error" in result) throw result.error;
+        if ("error" in result) throw rejection;
+        if (key === undefined) {
+          const error = new Error("Operation cancelled");
+          error.name = "AbortError";
+          throw error;
+        }
       },
     };
 
@@ -149,11 +163,6 @@ export class SnapStore<T extends object, K extends string = string> {
   /** Return true if a derived state write already notified subscribers. */
   protected onStatusChange(): boolean { return false; }
 
-  /** Run an owned action. Use context.fail for expected errors. */
-  protected run<R>(options: OperationOptions<K>, work: (context: OperationContext) => R | Promise<R>): Promise<Result<R>> {
-    return this._operations.run(options, work);
-  }
-
   /** Get the async status of an operation by key. Returns `idle` if never started.
    *  The returned object is frozen and keeps a stable identity until the status
    *  changes, so it is safe to use in `connect()` prop mappings. */
@@ -183,9 +192,9 @@ export class SnapStore<T extends object, K extends string = string> {
   protected derive<S extends object, P extends DotPaths<T> & string>(
     localKey: P,
     source: Subscribable<S>,
-    selector: (state: Snapshot<S>) => WriteByPath<T, P>,
+    selector: (state: Snapshot<S>) => WriteByPath<T, P> | DeepReadonly<WriteByPath<T, P>>,
   ): void {
-    let previous: WriteByPath<T, P>;
+    let previous: ReturnType<typeof selector>;
     const sync = (force: boolean) => {
       const value = selector(source.getSnapshot());
       // Preserve local edits when an unrelated source field changes. An
