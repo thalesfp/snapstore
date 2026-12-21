@@ -90,6 +90,22 @@ test("delete todo", async ({ page }) => {
   await expect(page.locator(".todo-count")).toHaveText("2 items left");
 });
 
+test("keyboard Delete during editing only sends a deletion", async ({ page, browserName }) => {
+  const writes: string[] = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/api/todos/1")) writes.push(request.method());
+  });
+  const row = page.locator(".todo-item").first();
+  await row.locator(".todo-text").press("Enter");
+  const editor = row.getByRole("textbox");
+  await editor.fill("Do not submit");
+  await editor.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(row.getByRole("button", { name: "Delete Learn snapstate" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".todo-item")).toHaveCount(2);
+  await expect.poll(() => writes).toEqual(["DELETE"]);
+});
+
 test("filter: active", async ({ page }) => {
   await page.getByRole("button", { name: "active" }).click();
 

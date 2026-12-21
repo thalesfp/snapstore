@@ -47,10 +47,47 @@ test("a task can be renamed with just the keyboard", async ({ page, browserName 
   await page.keyboard.type(" today");
   await page.keyboard.press("Enter");
   await expect(row.locator(".todo-text")).toHaveText("Explore Snapstore today");
+  await expect(row.locator(".todo-text")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(row.getByRole("textbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(row.locator(".todo-text")).toBeFocused();
+});
+
+test("an edit finishing after focus moved does not steal focus", async ({ page }) => {
+  await start(page);
+  const row = page.locator(".todo-item").first();
+  await row.locator(".todo-text").click();
+  await row.getByRole("textbox").press("Enter");
+  const input = page.getByPlaceholder("What needs to be done?");
+  await input.focus();
+  await expect(row.locator(".todo-text")).toBeVisible();
+  await expect(input).toBeFocused();
+});
+
+test("Delete removes an open editor instead of submitting its draft", async ({ page }) => {
+  await start(page);
+  const row = page.locator(".todo-item").first();
+  await row.locator(".todo-text").click();
+  await row.getByRole("textbox").fill("Discard this");
+  await row.getByRole("button", { name: "Delete Explore Snapstore" }).click();
+  await expect(page.locator(".todo-item")).toHaveCount(2);
+  await page.reload();
+  await expect(page.locator(".todo-item")).toHaveCount(2);
+  await expect(page.getByText("Discard this")).toHaveCount(0);
 });
 
 test.describe("touch editing", () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("tapping Delete while editing removes the task", async ({ page }) => {
+    await start(page);
+    const row = page.locator(".todo-item").first();
+    await row.locator(".todo-text").tap();
+    await row.getByRole("textbox").fill("Discard this");
+    await row.getByRole("button", { name: "Delete Explore Snapstore" }).tap();
+    await expect(page.locator(".todo-item")).toHaveCount(2);
+  });
 
   test("one tap opens the editor and tapping outside saves", async ({ page }) => {
     await start(page);

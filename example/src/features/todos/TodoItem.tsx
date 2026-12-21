@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { connect } from "@snapstore/react";
 import { TodoEditorStore } from "./TodoEditorStore";
@@ -23,6 +23,17 @@ export function TodoItemInner({
 }: RowProps) {
   const skipBlurRef = useRef(false);
   const [editorHeight, setEditorHeight] = useState<number>();
+  const rename = useRef<HTMLButtonElement>(null);
+  const editor = useRef<HTMLInputElement>(null);
+  const remove = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (editing || saving || !returnFocus.current) return;
+    returnFocus.current = false;
+    // A save may finish after the user has already moved to another control.
+    if (document.activeElement === document.body) rename.current?.focus({ preventScroll: true });
+  }, [editing, saving]);
 
   const open = (event: React.MouseEvent<HTMLButtonElement>) => {
     // Keep controls below a wrapped title out from under the second click.
@@ -31,11 +42,14 @@ export function TodoItemInner({
     onOpen(todo.text);
   };
 
-  const handleBlur = () => {
+  const handleBlur = (event: React.FocusEvent) => {
     if (skipBlurRef.current) {
       skipBlurRef.current = false;
       return;
     }
+    // Tab between the editor and Delete without submitting a draft.
+    const next = event.relatedTarget;
+    if (next && (next === remove.current || next === editor.current)) return;
     onSave(todo.id);
   };
 
@@ -43,10 +57,12 @@ export function TodoItemInner({
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
+      returnFocus.current = true;
       skipBlurRef.current = true;
       onSave(todo.id);
     }
     if (e.key === "Escape") {
+      returnFocus.current = true;
       skipBlurRef.current = true;
       onCancel();
     }
@@ -63,11 +79,13 @@ export function TodoItemInner({
       />
       {editing ? (
         <input
+          ref={editor}
           className="edit-input"
           style={{ minHeight: editorHeight }}
           aria-label="Task name"
           value={draft}
           onChange={(e) => {
+            returnFocus.current = false;
             skipBlurRef.current = false;
             onChange(e.target.value);
           }}
@@ -79,7 +97,7 @@ export function TodoItemInner({
         />
       ) : (
         <>
-          <button type="button" className="todo-text" aria-label={`Rename ${todo.text}`}
+          <button ref={rename} type="button" className="todo-text" aria-label={`Rename ${todo.text}`}
             onClick={open} onDoubleClick={open} disabled={saving}>
             {todo.text}
           </button>
@@ -92,7 +110,17 @@ export function TodoItemInner({
       {saving ? (
         <span className="save-spinner" />
       ) : (
-        <button className="delete-btn" aria-label={`Delete ${todo.text}`} onClick={() => onRemove(todo.id)}>
+        <button
+          ref={remove}
+          className="delete-btn"
+          aria-label={`Delete ${todo.text}`}
+          onMouseDown={editing ? event => event.preventDefault() : undefined}
+          onBlur={editing ? handleBlur : undefined}
+          onClick={() => {
+            skipBlurRef.current = true;
+            onRemove(todo.id);
+          }}
+        >
           ×
         </button>
       )}
