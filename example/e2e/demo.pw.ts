@@ -15,6 +15,27 @@ test("an immediate refresh keeps the last toggle", async ({ page }) => {
   await expect(page.locator(".todo-count")).toHaveText("1 item left");
 });
 
+test("double-clicking a wrapped task cannot hit Clear completed", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 1050 });
+  await start(page);
+  const input = page.getByPlaceholder("What needs to be done?");
+  await input.fill("Check the release notes and verify the task list. ".repeat(12));
+  await input.press("Enter");
+  const rows = page.locator(".todo-item");
+  await expect(rows).toHaveCount(4);
+  const title = rows.last().locator(".todo-text");
+  const clear = page.getByRole("button", { name: "Clear completed" });
+  const before = (await clear.boundingBox())!;
+  // The clear button used to move under this point between clicks.
+  const box = (await title.boundingBox())!;
+  await title.dblclick({ position: { x: box.width - 32, y: 110 }, delay: 45 });
+  await expect(rows.last().getByRole("textbox")).toBeFocused();
+  expect((await clear.boundingBox())!.y).toBeGreaterThanOrEqual(before.y);
+  await page.reload();
+  await expect(rows).toHaveCount(4);
+  await expect(rows.first().getByRole("checkbox")).toBeChecked();
+});
+
 test("a task can be renamed with just the keyboard", async ({ page, browserName }) => {
   await start(page);
   const row = page.locator(".todo-item").first();

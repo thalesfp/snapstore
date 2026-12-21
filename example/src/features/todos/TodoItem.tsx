@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { connect } from "@snapstore/react";
 import { TodoEditorStore } from "./TodoEditorStore";
@@ -22,8 +22,11 @@ export function TodoItemInner({
   todo, editing, draft, saving, error, onToggle, onRemove, onOpen, onChange, onSave, onCancel,
 }: RowProps) {
   const skipBlurRef = useRef(false);
+  const [editorHeight, setEditorHeight] = useState<number>();
 
-  const open = () => {
+  const open = (event: React.MouseEvent<HTMLButtonElement>) => {
+    // Keep controls below a wrapped title out from under the second click.
+    setEditorHeight(event.currentTarget.getBoundingClientRect().height);
     skipBlurRef.current = false;
     onOpen(todo.text);
   };
@@ -37,7 +40,9 @@ export function TodoItemInner({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
+      e.preventDefault();
       skipBlurRef.current = true;
       onSave(todo.id);
     }
@@ -59,6 +64,7 @@ export function TodoItemInner({
       {editing ? (
         <input
           className="edit-input"
+          style={{ minHeight: editorHeight }}
           aria-label="Task name"
           value={draft}
           onChange={(e) => {

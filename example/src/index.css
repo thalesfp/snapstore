@@ -131,6 +131,8 @@ h1 {
 .edit-input {
   flex: 1;
   min-width: 0;
+  font: inherit;
+  touch-action: manipulation;
   padding: 4px 8px;
   border: 2px solid var(--accent);
   border-radius: 4px;
