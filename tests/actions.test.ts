@@ -2,6 +2,8 @@
 import { expect, it, vi } from "vitest";
 import { SnapStore, type OperationOptions, type OperationContext } from "@snapstore/core";
 import { HttpStore, createHttpClient } from "@snapstore/http";
+import { FormStore } from "@snapstore/form/plain";
+import { z } from "zod";
 
 type Key = "save" | "read";
 class Actions extends SnapStore<{ value: number }, Key> {
@@ -90,4 +92,30 @@ it("parallel mutations each return their own result and use application-local he
   expect(request.mock.calls.map(([, init]) => init.headers.name)).toEqual(["A", "B", "A"]);
   expect(a.getStatus("write").errorCount).toBe(1);
   expect(b.getStatus("write").errorCount).toBe(0);
+});
+
+it("handles validation, expected failure, duplicate, retry and reset in a plain form", async () => {
+  const form = new FormStore(z.object({ n: z.string().min(1).transform(Number) }), { n: "" }, { autoBatch: false });
+  const send = vi.fn((values: { n: number }) => values.n);
+  expect((await form.submitResult("save", send)).ok).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  expect(form.errors.n).toBeDefined();
+  expect(form.getStatus("save").hasErrors).toBe(false);
+  form.setValue("n", "42");
+  const failed = form.submitResult("save", async (_, ctx) => ctx.fail("offline"));
+  expect(await form.submitResult("save", send)).toEqual({ ok: false, reason: "ignored" });
+  expect(await failed).toEqual({ ok: false, error: Error("offline") });
+  expect(form.getStatus("save").error).toBe("offline");
+  await expect(form.submitResult("save", () => { throw Error("bug"); })).rejects.toThrow("bug");
+  expect(form.getStatus("save").hasErrors).toBe(false);
+  expect(await form.submitResult("save", send)).toEqual({ ok: true, data: 42 });
+  const pending = form.submitResult("save", async (_, ctx) => {
+    await Promise.resolve();
+    ctx.commit(() => form.setValue("n", "bad"));
+  });
+  form.reset();
+  expect(await pending).toEqual({ ok: false, reason: "cancelled" });
+  expect(form.isDirty).toBe(false);
+  expect(form.values.n).toBe("");
+  expect(form.getSnapshot().submitStatus.status.isIdle).toBe(true);
 });

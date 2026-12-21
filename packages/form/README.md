@@ -1,9 +1,9 @@
 # @snapstore/form
 
-Zod-powered form stores for [Snapstore](https://github.com/thalesfp/snapstore): validation, DOM binding, and a submit lifecycle.
+Use `FormStore` from `@snapstore/form/plain` for values, validation and typed submission. `SnapFormStore` adds native DOM input bindings. Requires Zod 4+.
 
-```bash
-npm install @snapstore/form
+```sh
+npm install @snapstore/form zod
 ```
 
-Requires `react >= 18` and `zod >= 4`. See the [full documentation](https://github.com/thalesfp/snapstore/blob/main/docs/forms.md).
+[Usage guide](https://github.com/thalesfp/snapstore/blob/main/docs/forms.md) · [Upgrading from 0.11](https://github.com/thalesfp/snapstore/blob/main/docs/migration.md)

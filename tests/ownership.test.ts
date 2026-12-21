@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { it, expect, vi } from "vitest";
 import { HttpStore as SnapStore, type ApiAccessor } from "@snapstore/http";
+import { SnapFormStore } from "@snapstore/form";
+import { z } from "zod";
 
 class Probe extends SnapStore<{ value: number }> {
   declare readonly api: ApiAccessor<string, { value: number }>;
@@ -53,6 +55,20 @@ it("propagates user errors without calling the transport error handler", async (
     { url: "/", target: "value", onError: () => { throw bug; } },
   ], onError })).rejects.toBe(bug);
   expect(onError).not.toHaveBeenCalled();
+});
+
+it("ignores duplicate submissions and clears old success on invalid input", async () => {
+  const form = new SnapFormStore(z.object({ name: z.string().min(1) }), { name: "Ada" });
+  const send = vi.fn().mockResolvedValue(undefined);
+  await Promise.all([form.submit("save", send), form.submit("save", send)]);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(form.getSnapshot().submitStatus.status.isReady).toBe(true);
+  form.setValue("name", "");
+  expect(form.submit("save", send)).toBeUndefined();
+  expect(form.getSnapshot().submitStatus.status.isIdle).toBe(true);
+  form.setValue("name", "Grace");
+  await form.submit("save", send);
+  expect(send).toHaveBeenCalledTimes(2);
 });
 
 it("propagates an asynchronous callback failure exactly once", async () => {

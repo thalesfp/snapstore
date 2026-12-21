@@ -11,6 +11,7 @@ export default defineConfig({
       "@snapstore/http": packageEntry("http"),
       "@snapstore/url": packageEntry("url"),
       "@snapstore/react": packageEntry("react"),
+      "@snapstore/form/plain": fileURLToPath(new URL("./packages/form/src/form.ts", import.meta.url)),
       "@snapstore/form": packageEntry("form"),
     },
   },

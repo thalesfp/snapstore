@@ -140,3 +140,19 @@ it.each([
   await form.submit("save", send);
   expect(send).toHaveBeenCalledExactlyOnceWith({ qty: 0, optional: undefined, nullable: null, count: 5 });
 });
+
+it("keeps the replacement input bound when an older ref detaches", () => {
+  const form = createForm();
+  const first = form.register("a");
+  const second = form.register("a");
+  first.ref(document.createElement("input"));
+  const replacement = document.createElement("input");
+  second.ref(replacement);
+  first.ref(null);
+  replacement.value = "new";
+  second.onChange();
+  expect(form.values.a).toBe("new");
+  form.destroy();
+  replacement.value = "detached";
+  expect(form.getValue("a")).toBe("new");
+});

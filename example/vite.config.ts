@@ -13,6 +13,7 @@ export default defineConfig({
       '@snapstore/http': path.join(root, 'packages/http/dist/index.js'),
       '@snapstore/url': path.join(root, 'packages/url/dist/index.js'),
       '@snapstore/react': path.join(root, 'packages/react/dist/index.js'),
+      '@snapstore/form/plain': path.join(root, 'packages/form/dist/plain.js'),
       '@snapstore/form': path.join(root, 'packages/form/dist/index.js'),
     },
   },

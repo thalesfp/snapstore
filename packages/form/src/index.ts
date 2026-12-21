@@ -1,4 +1,5 @@
-export { SnapFormStore, getObjectSchema, getBaseSchemaType } from "./form.js";
+export { SnapFormStore, type FormElement } from "./dom.js";
+export { FormStore, getObjectSchema, getBaseSchemaType } from "./form.js";
 export { asyncStatus } from "@snapstore/core";
 export type {
   ValidationMode,

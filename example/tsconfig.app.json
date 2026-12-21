@@ -12,6 +12,7 @@
       "@snapstore/http": ["../packages/http/dist/index.d.ts"],
       "@snapstore/url": ["../packages/url/dist/index.d.ts"],
       "@snapstore/react": ["../packages/react/dist/index.d.ts"],
+      "@snapstore/form/plain": ["../packages/form/dist/plain.d.ts"],
       "@snapstore/form": ["../packages/form/dist/index.d.ts"]
     },
 
