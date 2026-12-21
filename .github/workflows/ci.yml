@@ -26,6 +26,9 @@ jobs:
       - run: npm run typecheck --workspaces
       - run: npm run test:types
       - run: npm test
+      - name: Check packed ESM and CommonJS consumers
+        if: matrix.node-version == 24
+        run: npm run test:packages
       - name: Model check scheduling, cleanup, reactivity and editor saves
         if: matrix.node-version == 24
         run: npm run verify
