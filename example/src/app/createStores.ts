@@ -33,7 +33,7 @@ function filters(todos: TodoStore) {
   };
 }
 
-export function createStores(transport?: HttpClient, storage?: Storage) {
+export function createStores(transport?: HttpClient, storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">) {
   const httpClient: HttpClient = createHttpClient({
     httpClient: transport,
     headers(): Record<string, string> {

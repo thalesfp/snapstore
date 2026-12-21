@@ -1,5 +1,6 @@
 import { connect } from "@snapstore/react";
 import { loginFormStore, authStore } from "../../stores";
+import { DemoWelcome } from "../../demo/Demo";
 
 interface LoginProps {
   isLoading: boolean;
@@ -10,6 +11,7 @@ interface LoginProps {
 }
 
 export function LoginFormInner({ isLoading, error, email, password, onLogin }: LoginProps) {
+  if (import.meta.env.MODE === "demo") return <DemoWelcome onStart={onLogin} />;
   return (
     <div className="login-form">
       <h1>Login</h1>
@@ -46,5 +48,7 @@ export const LoginForm = connect(LoginFormInner, {
     password: form.register("password"),
     onLogin: () => form.login(),
   }),
-  cleanup: ({ loginFormStore }) => loginFormStore.clear(),
+  cleanup: ({ loginFormStore }) => {
+    if (import.meta.env.MODE !== "demo") loginFormStore.clear();
+  },
 });

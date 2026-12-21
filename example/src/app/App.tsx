@@ -1,11 +1,14 @@
 import { connect } from "@snapstore/react";
-import { BrowserRouter, Routes, Route, Navigate, Outlet, Link } from "react-router";
+import { BrowserRouter, HashRouter, Routes, Route, Navigate, Outlet, Link } from "react-router";
 import { authStore } from "../stores";
 import type { User } from "../stores";
 import { TodoApp } from "../features/todos/TodoApp";
 import { TodoDetailPage } from "../features/todos/TodoDetailPage";
 import { LoginForm } from "../features/auth/LoginForm";
 import { ProfilePage } from "../features/account/ProfilePage";
+import { DemoHeader } from "../demo/Demo";
+
+const Router = import.meta.env.MODE === "demo" ? HashRouter : BrowserRouter;
 
 const route = {
   stores: { authStore },
@@ -43,7 +46,8 @@ const AppLayout = connect(AppLayoutInner, {
 
 export function App() {
   return (
-    <BrowserRouter>
+    <Router>
+      {import.meta.env.MODE === "demo" && <DemoHeader />}
       <Routes>
         <Route element={<GuestRoute />}>
           <Route path="/" element={<LoginForm />} />
@@ -56,6 +60,6 @@ export function App() {
           </Route>
         </Route>
       </Routes>
-    </BrowserRouter>
+    </Router>
   );
 }
