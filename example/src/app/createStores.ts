@@ -6,48 +6,93 @@ import { AccountStore } from "../features/account/AccountStore";
 import { LoginFormStore } from "../features/auth/LoginFormStore";
 import { FILTER_VALUES } from "../shared/types";
 
-function filters(todos: TodoStore) {
-  let stop: (() => void) | undefined;
+function createFilterSync(todos: TodoStore) {
+  let cleanup: (() => void) | undefined;
+
   return {
     start() {
-      stop?.();
+      cleanup?.();
+
       const navigation = browserNavigation();
-      if (!navigation) return;
+
+      if (!navigation) {
+        return;
+      }
+
       const source = createUrlParams({ navigation });
       const path = navigation.pathname();
-      const read = () => {
-        if (navigation.pathname() !== path) return;
-        todos.setFilter(FILTER_VALUES.find(f => f === source.getSnapshot().filter) ?? "all");
+      const isListPage = () => navigation.pathname() === path;
+
+      const readFilter = () => {
+        if (!isListPage()) {
+          return;
+        }
+
+        const { filter } = source.getSnapshot();
+        todos.setFilter(FILTER_VALUES.find((value) => value === filter) ?? "all");
       };
-      read();
-      const unsubscribe = source.subscribe(read);
-      const unbind = syncToUrl({
-        getSnapshot: todos.getSnapshot,
-        subscribe: cb => todos.subscribe("filter", () => {
-          if (navigation.pathname() === path) cb();
-        }),
-      }, { navigation, params: { filter: s => s.filter === "all" ? undefined : s.filter } });
-      stop = () => { unsubscribe(); unbind(); source.destroy(); };
+
+      readFilter();
+      const unsubscribe = source.subscribe(readFilter);
+
+      const stopWriting = syncToUrl(
+        {
+          getSnapshot: todos.getSnapshot,
+          subscribe: (notify) =>
+            todos.subscribe("filter", () => {
+              if (isListPage()) {
+                notify();
+              }
+            }),
+        },
+        {
+          navigation,
+          params: {
+            filter: ({ filter }) => (filter === "all" ? undefined : filter),
+          },
+        },
+      );
+
+      cleanup = () => {
+        unsubscribe();
+        stopWriting();
+        source.destroy();
+      };
     },
-    stop() { stop?.(); stop = undefined; },
+
+    stop() {
+      cleanup?.();
+      cleanup = undefined;
+    },
   };
 }
 
-export function createStores(transport?: HttpClient, storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">) {
+export function createStores(
+  transport?: HttpClient,
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">,
+) {
   const httpClient: HttpClient = createHttpClient({
     httpClient: transport,
     headers(): Record<string, string> {
       const token = authStore.token;
+
       return token ? { Authorization: `Bearer ${token}` } : {};
     },
   });
+
   const authStore = new AuthStore({ httpClient }, storage);
-  const todoStore = new TodoStore({ httpClient }, () =>
-    authStore.user?.id ?? (authStore.isAuthenticated ? null : undefined));
+
+  const todoStore = new TodoStore(
+    { httpClient },
+    () => authStore.user?.id ?? (authStore.isAuthenticated ? null : undefined),
+  );
+
   return {
-    authStore, todoStore, httpClient,
+    authStore,
+    todoStore,
+    httpClient,
     accountStore: new AccountStore(authStore, httpClient),
     loginFormStore: new LoginFormStore(authStore),
-    filterSync: filters(todoStore),
+    filterSync: createFilterSync(todoStore),
   };
 }

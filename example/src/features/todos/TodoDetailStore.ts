@@ -12,9 +12,12 @@ export class TodoDetailStore extends HttpStore<TodoDetailState, "fetch"> {
   }
 
   fetchTodo(id: string) {
-    return this.requestAll({ key: "fetch", requests: [
-      { url: `/api/todos/${id}`, target: "todo" },
-      { url: `/api/todos/${id}/activity`, target: "activity" },
-    ]});
+    return this.requestAll({
+      key: "fetch",
+      requests: [
+        { url: `/api/todos/${id}`, target: "todo" },
+        { url: `/api/todos/${id}/activity`, target: "activity" },
+      ],
+    });
   }
 }

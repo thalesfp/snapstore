@@ -13,16 +13,22 @@ const profileSchema = z.object({
 
 type ProfileValues = z.infer<typeof profileSchema>;
 
+function emptyProfile(): ProfileValues {
+  return { name: "", email: "", notifications: false, theme: "system" };
+}
+
 export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
-  private auth: AuthStore;
+  private readonly auth: AuthStore;
+  private readonly client: HttpClient;
+
   private stopLoading?: () => void;
-  private client: HttpClient;
   private page = 0;
   private submitted?: ProfileValues;
   private resetTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(authStore: AuthStore, client: HttpClient) {
-    super(profileSchema, { name: "", email: "", notifications: false, theme: "system" }, { validationMode: "onBlur" });
+    super(profileSchema, emptyProfile(), { validationMode: "onBlur" });
+
     this.auth = authStore;
     this.client = client;
   }
@@ -37,6 +43,7 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
 
   loadCurrentProfile() {
     const user = this.auth.user;
+
     if (user) {
       this.loadProfile(user);
     }
@@ -44,22 +51,44 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
 
   startProfile() {
     this.stopLoading?.();
+
     if (this.auth.user) {
       this.loadCurrentProfile();
       return;
     }
-    this.setInitialValues({ name: "", email: "", notifications: false, theme: "system" });
-    this.stopLoading = this.state.watch(() => this.auth.user, user => {
-      if (!user) return;
-      this.stopLoading?.();
-      this.stopLoading = undefined;
-      if (!this.isDirty) this.loadCurrentProfile();
-    });
+
+    this.setInitialValues(emptyProfile());
+
+    // Session restoration may finish after the user starts editing.
+    this.stopLoading = this.state.watch(
+      () => this.auth.user,
+      (user) => {
+        if (!user) {
+          return;
+        }
+
+        this.stopLoading?.();
+        this.stopLoading = undefined;
+
+        if (!this.isDirty) {
+          this.loadCurrentProfile();
+        }
+      },
+    );
   }
 
   private clearFeedback() {
-    if (this.resetTimer !== null) clearTimeout(this.resetTimer);
-    this.resetTimer = null;
+    if (this.resetTimer !== null) {
+      clearTimeout(this.resetTimer);
+      this.resetTimer = null;
+    }
+  }
+
+  private scheduleFeedbackReset() {
+    this.resetTimer = setTimeout(() => {
+      this.resetTimer = null;
+      this.resetStatus("update");
+    }, 2000);
   }
 
   override reset() {
@@ -67,11 +96,14 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
     this.stopLoading = undefined;
     this.clearFeedback();
     this.page++;
+
     // This shared store owns the save even when the page leaves.
     if (this.getStatus("update").isLoading) {
       this.setInitialValues({});
       this.clearErrors();
-    } else super.reset();
+    } else {
+      super.reset();
+    }
   }
 
   override destroy() {
@@ -83,46 +115,76 @@ export class AccountStore extends SnapFormStore<ProfileValues, "update"> {
 
   updateProfile() {
     const pending = this.getStatus("update").isLoading;
-    if (pending && this.submitted === this.values) return;
-    this.clearFeedback();
-    const values = this.validate();
-    if (!values) {
-      if (!pending) this.resetStatus("update");
+
+    if (pending && this.submitted === this.values) {
       return;
     }
 
-    const draft = this.submitted = this.values;
+    this.clearFeedback();
+
+    const values = this.validate();
+
+    if (!values) {
+      if (!pending) {
+        this.resetStatus("update");
+      }
+
+      return;
+    }
+
+    const draft = this.values;
+    this.submitted = draft;
+
     const page = this.page;
     const user = this.auth.user;
-    return this.runSubmission("update", async context => {
-      let response: { user: User; token: string };
-      try {
-        response = await this.client.request("/api/account/profile", {
-          method: "PATCH", body: values, signal: context.signal,
+
+    return this.runSubmission(
+      "update",
+      async (context) => {
+        let response: { user: User; token: string };
+
+        try {
+          response = await this.client.request("/api/account/profile", {
+            method: "PATCH",
+            body: values,
+            signal: context.signal,
+          });
+        } catch (error) {
+          return context.fail(error);
+        }
+
+        context.commit(() => {
+          if (this.auth.user !== user) {
+            this.resetStatus("update");
+            return;
+          }
+
+          this.auth.acceptSession(response);
+
+          const reopenedWithoutEdits = this.page !== page && !this.isDirty;
+
+          if (this.values === draft || reopenedWithoutEdits) {
+            this.loadProfile(response.user);
+          } else {
+            // Keep the newer draft and compare it against the saved profile.
+            this.state.set("initial", this.fields(response.user));
+          }
         });
-      } catch (error) {
-        return context.fail(error);
+      },
+      pending ? "latest" : "ignore",
+    ).then((result) => {
+      if (this.submitted !== draft || (!result.ok && "reason" in result)) {
+        return result;
       }
-      context.commit(() => {
-        if (this.auth.user !== user) {
-          this.resetStatus("update");
-          return;
-        }
-        this.auth.acceptSession(response);
-        if (this.values === draft || (this.page !== page && !this.isDirty)) {
-          this.loadProfile(response.user);
-        } else {
-          this.state.set("initial", this.fields(response.user));
-        }
-      });
-    }, pending ? "latest" : "ignore").then(result => {
-      if (this.submitted !== draft || (!result.ok && "reason" in result)) return result;
+
       this.submitted = undefined;
-      if (page !== this.page) this.resetStatus("update");
-      else if (result.ok) this.resetTimer = setTimeout(() => {
-        this.resetTimer = null;
+
+      if (page !== this.page) {
         this.resetStatus("update");
-      }, 2000);
+      } else if (result.ok) {
+        this.scheduleFeedbackReset();
+      }
+
       return result;
     });
   }

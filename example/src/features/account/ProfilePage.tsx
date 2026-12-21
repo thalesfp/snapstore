@@ -1,15 +1,12 @@
 import { Link } from "react-router";
-import { accountStore, demo } from "../../stores";
 import { connect, type OperationState } from "@snapstore/react";
+import { accountStore, demo } from "../../stores";
 
-export function ProfilePageInner({
-  inputs, onSave, isDirty, memoryOnly,
-  nameError,
-  emailError,
-  themeError,
-  submitStatus,
-}: {
-  inputs: Record<"name" | "email" | "notifications" | "theme", ReturnType<typeof accountStore.register>>;
+interface ProfilePageProps {
+  inputs: Record<
+    "name" | "email" | "notifications" | "theme",
+    ReturnType<typeof accountStore.register>
+  >;
   onSave(): void;
   isDirty: boolean;
   memoryOnly?: boolean;
@@ -17,29 +14,42 @@ export function ProfilePageInner({
   emailError: readonly string[] | undefined;
   themeError: readonly string[] | undefined;
   submitStatus: OperationState;
-}) {
+}
+
+export function ProfilePageInner({
+  inputs,
+  onSave,
+  isDirty,
+  memoryOnly,
+  nameError,
+  emailError,
+  themeError,
+  submitStatus,
+}: ProfilePageProps) {
   const isUpdating = submitStatus.status.isLoading;
+
+  function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onSave();
+  }
 
   return (
     <div className="profile-page">
       <h1>Profile</h1>
-      <form className="profile-form" onSubmit={e => { e.preventDefault(); onSave(); }}>
+
+      <form className="profile-form" onSubmit={handleSubmit}>
         <label>
           Name
-          <input
-            data-testid="profile-name"
-            {...inputs.name}
-          />
+          <input data-testid="profile-name" {...inputs.name} />
           {nameError && <span className="field-error">{nameError[0]}</span>}
         </label>
+
         <label>
           Email
-          <input
-            data-testid="profile-email"
-            {...inputs.email}
-          />
+          <input data-testid="profile-email" {...inputs.email} />
           {emailError && <span className="field-error">{emailError[0]}</span>}
         </label>
+
         <label className="checkbox-label">
           <input
             type="checkbox"
@@ -48,28 +58,30 @@ export function ProfilePageInner({
           />
           Receive notifications
         </label>
+
         <label>
           Theme
-          <select
-            data-testid="profile-theme"
-            {...inputs.theme}
-          >
+          <select data-testid="profile-theme" {...inputs.theme}>
             <option value="light">Light</option>
             <option value="dark">Dark</option>
             <option value="system">System</option>
           </select>
           {themeError && <span className="field-error">{themeError[0]}</span>}
         </label>
+
         <button className="profile-btn" type="submit" disabled={isUpdating}>
           {isUpdating ? "Saving..." : "Save"}
         </button>
+
         {submitStatus.error && <span role="alert">{submitStatus.error}</span>}
+
         {!isDirty && submitStatus.status.isReady && (
           <span role="status" className={memoryOnly ? undefined : "profile-success"}>
             {memoryOnly ? "Profile updated in memory only." : "Profile updated!"}
           </span>
         )}
       </form>
+
       <Link to="/todos" className="profile-btn profile-back">
         Back to Todos
       </Link>
@@ -79,6 +91,7 @@ export function ProfilePageInner({
 
 export const ProfilePage = connect(ProfilePageInner, {
   stores: { accountStore },
+
   select: ({ accountStore: form }) => ({
     nameError: form.errors.name,
     emailError: form.errors.email,
@@ -87,13 +100,17 @@ export const ProfilePage = connect(ProfilePageInner, {
     memoryOnly: demo?.status.get("memoryOnly"),
     submitStatus: form.getStatus("update"),
   }),
+
   actions: ({ accountStore: form }) => ({
     inputs: {
-      name: form.register("name"), email: form.register("email"),
-      notifications: form.register("notifications"), theme: form.register("theme"),
+      name: form.register("name"),
+      email: form.register("email"),
+      notifications: form.register("notifications"),
+      theme: form.register("theme"),
     },
     onSave: () => form.updateProfile(),
   }),
+
   setup: ({ accountStore }) => accountStore.startProfile(),
   cleanup: ({ accountStore }) => accountStore.reset(),
 });

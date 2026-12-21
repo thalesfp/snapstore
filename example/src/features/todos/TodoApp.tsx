@@ -10,6 +10,7 @@ function TodoAppInner() {
     <>
       <TodoInput />
       <TodoList />
+
       <div className="footer">
         <TodoCount />
         <FilterBar />
@@ -30,10 +31,16 @@ function TodoAppTemplate({ children }: { children: React.ReactNode }) {
 export const TodoApp = connect(TodoAppInner, {
   stores: { todoStore },
   select: () => ({}),
+
   setup: () => filterSync.start(),
   cleanup: () => filterSync.stop(),
   fetch: ({ todoStore }) => todoStore.fetchTodos(),
+
   template: TodoAppTemplate,
-  loading: () => <div className="app"><div className="loading-spinner" /></div>,
+  loading: () => (
+    <div className="app">
+      <div className="loading-spinner" />
+    </div>
+  ),
   error: ({ error }) => <p>Error: {error}</p>,
 });

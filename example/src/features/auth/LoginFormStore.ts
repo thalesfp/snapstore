@@ -10,7 +10,7 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 export class LoginFormStore extends SnapFormStore<LoginValues, "login"> {
-  private auth: AuthStore;
+  private readonly auth: AuthStore;
 
   constructor(authStore: AuthStore) {
     super(loginSchema, { email: "demo@example.com", password: "Demo@2024!" });
@@ -19,6 +19,9 @@ export class LoginFormStore extends SnapFormStore<LoginValues, "login"> {
 
   login() {
     const values = this.validate();
-    if (values) return this.auth.signIn(values.email, values.password);
+
+    if (values) {
+      return this.auth.signIn(values.email, values.password);
+    }
   }
 }

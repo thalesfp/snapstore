@@ -11,26 +11,27 @@ interface LoginProps {
 }
 
 export function LoginFormInner({ isLoading, error, email, password, onLogin }: LoginProps) {
-  if (import.meta.env.MODE === "demo") return <DemoWelcome onStart={onLogin} />;
+  if (import.meta.env.MODE === "demo") {
+    return <DemoWelcome onStart={onLogin} />;
+  }
+
+  function handleSubmit(event: React.SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onLogin();
+  }
+
   return (
     <div className="login-form">
       <h1>Login</h1>
-      <form onSubmit={e => { e.preventDefault(); onLogin(); }}>
-        <input
-          type="email"
-          placeholder="Email"
-          {...email}
-          disabled={isLoading}
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          {...password}
-          disabled={isLoading}
-        />
+
+      <form onSubmit={handleSubmit}>
+        <input type="email" placeholder="Email" {...email} disabled={isLoading} />
+        <input type="password" placeholder="Password" {...password} disabled={isLoading} />
+
         <button type="submit" disabled={isLoading}>
           {isLoading ? "Logging in..." : "Login"}
         </button>
+
         {error && <p className="login-error">{error}</p>}
       </form>
     </div>
@@ -39,16 +40,21 @@ export function LoginFormInner({ isLoading, error, email, password, onLogin }: L
 
 export const LoginForm = connect(LoginFormInner, {
   stores: { loginFormStore, authStore },
+
   select: ({ authStore }) => ({
     isLoading: authStore.getStatus("login").isLoading,
     error: authStore.getStatus("login").error,
   }),
+
   actions: ({ loginFormStore: form }) => ({
     email: form.register("email"),
     password: form.register("password"),
     onLogin: () => form.login(),
   }),
+
   cleanup: ({ loginFormStore }) => {
-    if (import.meta.env.MODE !== "demo") loginFormStore.clear();
+    if (import.meta.env.MODE !== "demo") {
+      loginFormStore.clear();
+    }
   },
 });

@@ -1,8 +1,16 @@
 import { HttpStore, type HttpOptions } from "@snapstore/http";
 import type { User } from "../../shared/types";
 
-interface Session { user: User; token: string }
-interface AuthState { user: User | null; token: string | null }
+interface Session {
+  user: User;
+  token: string;
+}
+
+interface AuthState {
+  user: User | null;
+  token: string | null;
+}
+
 interface Persistence {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -12,23 +20,35 @@ interface Persistence {
 const TOKEN_KEY = "snapstate_token";
 
 export class AuthStore extends HttpStore<AuthState, "login" | "restore"> {
-  private storage?: Persistence;
+  private readonly storage?: Persistence;
 
   constructor(options?: HttpOptions, storage?: Persistence) {
     super({ user: null, token: null }, options);
     this.storage = storage;
   }
 
-  get isAuthenticated() { return this.token !== null; }
-  get user() { return this.state.get("user"); }
-  get token() { return this.state.get("token"); }
+  get isAuthenticated() {
+    return this.token !== null;
+  }
+
+  get user() {
+    return this.state.get("user");
+  }
+
+  get token() {
+    return this.state.get("token");
+  }
 
   signIn(email: string, password: string) {
     this.resetStatus("restore");
+
     return this.request<Session>({
-      method: "POST", key: "login", strategy: "ignore",
-      url: "/api/auth/login", body: { email, password },
-      onSuccess: data => this.acceptSession(data),
+      method: "POST",
+      key: "login",
+      strategy: "ignore",
+      url: "/api/auth/login",
+      body: { email, password },
+      onSuccess: (data) => this.acceptSession(data),
     });
   }
 
@@ -40,10 +60,17 @@ export class AuthStore extends HttpStore<AuthState, "login" | "restore"> {
 
   restore() {
     const token = this.storage?.getItem(TOKEN_KEY);
-    if (!token || this.getStatus("login").isLoading) return;
+
+    if (!token || this.getStatus("login").isLoading) {
+      return;
+    }
+
     this.state.set("token", token);
+
     return this.request<User>({
-      key: "restore", url: "/api/auth/me", target: "user",
+      key: "restore",
+      url: "/api/auth/me",
+      target: "user",
       onError: () => this.logout(),
     });
   }

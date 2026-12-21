@@ -4,7 +4,9 @@ body {
   padding: 0 16px 36px;
 }
 
-.demo-header, .demo-header strong, .demo-header nav {
+.demo-header,
+.demo-header strong,
+.demo-header nav {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -17,9 +19,18 @@ body {
   justify-content: space-between;
   border-bottom: 1px solid var(--divider);
 }
-.demo-header strong { font-size: 20px; letter-spacing: -0.6px; }
-.demo-header nav { gap: 20px; }
-.demo-header a, .demo-header button {
+
+.demo-header strong {
+  font-size: 20px;
+  letter-spacing: -0.6px;
+}
+
+.demo-header nav {
+  gap: 20px;
+}
+
+.demo-header a,
+.demo-header button {
   background: transparent;
   border: none;
   font: inherit;
@@ -29,7 +40,11 @@ body {
   cursor: pointer;
   text-decoration: none;
 }
-.demo-header a:hover, .demo-header button:hover { color: var(--accent); }
+
+.demo-header a:hover,
+.demo-header button:hover {
+  color: var(--accent);
+}
 
 .demo-warning {
   max-width: 500px;
@@ -41,6 +56,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
 }
+
 .demo-warning button {
   margin-left: 8px;
   border: none;
@@ -65,13 +81,20 @@ body {
   text-transform: uppercase;
   letter-spacing: 1.6px;
 }
+
 .demo-welcome h1 {
   color: inherit;
   margin: 10px 0 16px;
   font-size: clamp(36px, 7vw, 54px);
   letter-spacing: -0.05em;
 }
-.demo-welcome p { font-size: 18px; line-height: 1.55; color: var(--muted); }
+
+.demo-welcome p {
+  font-size: 18px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
 .demo-welcome button {
   background: var(--primary);
   color: white;
@@ -83,23 +106,84 @@ body {
   font-weight: 600;
   cursor: pointer;
 }
-.demo-welcome button:hover { background: #a72e21; }
-.demo-welcome button span { margin-left: 12px; }
-.demo-welcome small { display: block; color: var(--muted); }
 
-.app-header { margin: 30px auto 18px; }
-.app-header .user-info { margin-right: auto; overflow-wrap: anywhere; }
-.app, .profile-page, .todo-detail { margin: 0 auto; }
-.app h1, .profile-page h1 { text-align: left; color: inherit; }
-.todo-input input { min-width: 0; }
-.todo-detail-title { overflow-wrap: anywhere; }
-.filter-bar { flex-wrap: wrap; gap: 12px; }
+.demo-welcome button:hover {
+  background: #a72e21;
+}
+
+.demo-welcome button span {
+  margin-left: 12px;
+}
+
+.demo-welcome small {
+  display: block;
+  color: var(--muted);
+}
+
+.app-header {
+  margin: 30px auto 18px;
+}
+
+.app-header .user-info {
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+
+.app,
+.profile-page,
+.todo-detail {
+  margin: 0 auto;
+}
+
+.app h1,
+.profile-page h1 {
+  text-align: left;
+  color: inherit;
+}
+
+.todo-input input {
+  min-width: 0;
+}
+
+.todo-detail-title {
+  overflow-wrap: anywhere;
+}
+
+.filter-bar {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
 @media (max-width: 480px) {
-  .demo-header { padding: 16px 0; }
-  .demo-header strong { font-size: 17px; gap: 6px; }
-  .demo-header nav { gap: 12px; }
-  .demo-header a, .demo-header button { font-size: 12px; }
-  .app, .profile-page, .todo-detail { padding: 16px; }
-  .filter-buttons button { padding: 7px 10px; }
-  .clear-btn { padding-left: 0; }
+  .demo-header {
+    padding: 16px 0;
+  }
+
+  .demo-header strong {
+    font-size: 17px;
+    gap: 6px;
+  }
+
+  .demo-header nav {
+    gap: 12px;
+  }
+
+  .demo-header a,
+  .demo-header button {
+    font-size: 12px;
+  }
+
+  .app,
+  .profile-page,
+  .todo-detail {
+    padding: 16px;
+  }
+
+  .filter-buttons button {
+    padding: 7px 10px;
+  }
+
+  .clear-btn {
+    padding-left: 0;
+  }
 }
