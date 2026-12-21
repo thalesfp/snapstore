@@ -70,3 +70,36 @@ for (const first of [0, 1]) {
     expect(store.filteredTodos).toEqual(initial);
   });
 }
+
+it.each(["edit", "toggle"] as const)("drops a cancelled %s before another rollback", async key => {
+  const request = vi.fn().mockReturnValueOnce(new Promise(() => {})).mockRejectedValueOnce(Error("offline"));
+  const store = createStore(request);
+  const change = (text: string) => key === "edit" ? store.editTodo("1", text) : store.toggleTodo("1");
+  const first = change("cancelled");
+  store.resetStatus(key, "1");
+  expect(await first).toEqual({ ok: false, reason: "cancelled" });
+  await change("next");
+  expect(store.filteredTodos).toEqual([{ id: "1", text: "initial", completed: false }]);
+});
+
+it.each(["remove", "clearCompleted"] as const)("restores cancelled %s in order", async key => {
+  const store = createStore(() => new Promise(() => {}));
+  const rows = [
+    { id: "a", text: "one", completed: true as const, completedAt: "now" },
+    { id: "b", text: "two", completed: false as const },
+  ];
+  store.setTodos(rows);
+  const call = key === "remove" ? store.removeTodo("a") : store.clearCompleted();
+  store.resetStatus(key);
+  expect(await call).toEqual({ ok: false, reason: "cancelled" });
+  expect(store.filteredTodos).toEqual(rows);
+});
+
+it("does not duplicate or overwrite a refreshed row when its POST returns late", async () => {
+  const store = createStore(vi.fn().mockResolvedValue({ id: "2", text: "old", completed: false }));
+  const pending = store.addTodo("old");
+  const rows = [{ id: "2", text: "new", completed: false as const }];
+  store.setTodos(rows);
+  await pending;
+  expect(store.filteredTodos).toEqual(rows);
+});

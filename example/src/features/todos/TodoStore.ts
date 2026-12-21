@@ -14,8 +14,15 @@ export class TodoStore extends HttpStore<TodoState, TodoOp> {
   private order: string[] = [];
   private pending = new Map<string, { base: Partial<Todo>; patches: Partial<Todo>[] }>();
 
-  constructor(options?: HttpOptions) {
+  constructor(options?: HttpOptions, account?: () => string | null | undefined) {
     super({ todos: [], filter: "all" }, options);
+    if (account) this.watch(account, (id, previous) => {
+      // A restoring session (null) may already have loaded its list.
+      // Only leaving it or changing a known owner retires pending work.
+      if (previous === undefined || (previous === null && id !== undefined)) return;
+      this.setTodos([]);
+      this.resetStatus();
+    });
   }
 
   fetchTodos() {
@@ -72,6 +79,8 @@ export class TodoStore extends HttpStore<TodoState, TodoOp> {
       url: "/api/todos",
       body: { text: trimmed },
       onSuccess: (todo) => {
+        // A refresh can include the new row before its POST returns.
+        if (this.removals.has(todo.id) || this.state.find("todos", row => row.id === todo.id)) return;
         if (this.removals.size) this.order.push(todo.id);
         this.state.append("todos", todo);
       },
@@ -126,8 +135,14 @@ export class TodoStore extends HttpStore<TodoState, TodoOp> {
     };
     return this.request({
       method: "PATCH", key, itemId: id, url: `/api/todos/${id}`, body,
-      onSuccess: () => settle(true),
-      onError: () => settle(false),
+    }).then(result => {
+      // Cancellation suppresses transport callbacks, but the optimistic
+      // patch must still leave its journal before another edit rolls back.
+      settle(result.ok);
+      return result;
+    }, error => {
+      settle(false);
+      throw error;
     });
   }
 
@@ -159,8 +174,12 @@ export class TodoStore extends HttpStore<TodoState, TodoOp> {
       key, itemId,
       method: key === "remove" ? "DELETE" : "POST",
       url: key === "remove" ? `/api/todos/${itemId}` : "/api/todos/clear-completed",
-      onSuccess: () => settle(false),
-      onError: () => settle(true),
+    }).then(result => {
+      settle(!result.ok);
+      return result;
+    }, error => {
+      settle(true);
+      throw error;
     });
   }
 

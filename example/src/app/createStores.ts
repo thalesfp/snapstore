@@ -42,7 +42,8 @@ export function createStores(transport?: HttpClient, storage?: Storage) {
     },
   });
   const authStore = new AuthStore({ httpClient }, storage);
-  const todoStore = new TodoStore({ httpClient });
+  const todoStore = new TodoStore({ httpClient }, () =>
+    authStore.user?.id ?? (authStore.isAuthenticated ? null : undefined));
   return {
     authStore, todoStore, httpClient,
     accountStore: new AccountStore(authStore, httpClient),

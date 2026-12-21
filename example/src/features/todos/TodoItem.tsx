@@ -55,7 +55,10 @@ export function TodoItemInner({
         <input
           className="edit-input"
           value={draft}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            skipBlurRef.current = false;
+            onChange(e.target.value);
+          }}
           onFocus={() => { skipBlurRef.current = false; }}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}

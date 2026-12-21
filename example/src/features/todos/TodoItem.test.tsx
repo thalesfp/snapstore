@@ -87,6 +87,16 @@ describe("TodoItem", () => {
     expect(row.onSave).toHaveBeenCalledExactlyOnceWith("1");
   });
 
+  it("saves the corrected draft on blur after an invalid Enter", () => {
+    const page = render(<C {...row} todo={todo} editing draft="" />, { wrapper });
+    const input = page.getByRole("textbox");
+    fireEvent.keyDown(input, { key: "Enter" });
+    page.rerender(<C {...row} todo={todo} editing draft="" error="Enter a todo" />);
+    fireEvent.change(input, { target: { value: "Corrected" } });
+    fireEvent.blur(input);
+    expect(row.onSave).toHaveBeenCalledTimes(2);
+  });
+
   it("saves on blur after Escape and reopening", () => {
     const page = render(<C {...row} todo={todo} editing draft="New" />, { wrapper });
     fireEvent.keyDown(page.getByDisplayValue("New"), { key: "Escape" });
