@@ -21,7 +21,7 @@ export function createList() {
 type List = ReturnType<typeof createList>;
 
 // Both the local server and the static demo run the same handlers.
-export function todoRoutes(getList: (authorization?: string) => List | null) {
+export function todoRoutes(getList: (authorization?: string) => List | null, onChange?: () => void) {
   const app = new Hono<{ Variables: { list: List } }>();
   app.use("*", async (c, next) => {
     const list = getList(c.req.header("Authorization"));
@@ -63,6 +63,7 @@ export function todoRoutes(getList: (authorization?: string) => List | null) {
     const data = c.var.list;
     const todo: Todo = { id: String(data.nextId++), text, completed: false, createdAt: new Date().toISOString() };
     data.todos.push(todo);
+    onChange?.();
     await delay(300);
     return c.json(todo);
   });
@@ -78,7 +79,7 @@ export function todoRoutes(getList: (authorization?: string) => List | null) {
     if (typeof updates.completed === "boolean") {
       todo.completedAt = updates.completed ? new Date().toISOString() : undefined;
     }
-
+    onChange?.();
     await delay(300);
     return c.json(todo);
   });
@@ -89,6 +90,7 @@ export function todoRoutes(getList: (authorization?: string) => List | null) {
     const idx = data.todos.findIndex((t) => t.id === id);
     if (idx === -1) return c.json({ error: "Not found" }, 404);
     data.todos.splice(idx, 1);
+    onChange?.();
     await delay(300);
     return c.body(null, 204);
   });
@@ -97,6 +99,7 @@ export function todoRoutes(getList: (authorization?: string) => List | null) {
     const data = c.var.list;
     const before = data.todos.length;
     data.todos = data.todos.filter((t) => !t.completed);
+    onChange?.();
     await delay(300);
     return c.json({ deleted: before - data.todos.length });
   });

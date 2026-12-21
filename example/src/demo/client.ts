@@ -42,8 +42,6 @@ export function createDemo() {
       storage?.setItem(key, JSON.stringify(data));
     } catch { /* Keep edits in memory if this origin's storage is full. */ }
   }
-  // A reload can arrive during the simulated delay after an optimistic edit.
-  window.addEventListener("pagehide", save);
 
   const api = new Hono();
   const session = () => ({ token: "demo", user: data.user });
@@ -52,9 +50,11 @@ export function createDemo() {
   api.patch("/api/account/profile", async c => {
     const { name, email, notifications, theme } = await c.req.json();
     data.user = { ...data.user, name, email, notifications, theme };
+    save();
     return c.json(session());
   });
-  api.route("/api/todos", todoRoutes(() => data.list));
+  // Persist mutations before the simulated response delay, even on a fast reload.
+  api.route("/api/todos", todoRoutes(() => data.list, save));
 
   const client: HttpClient = {
     async request(url, init) {
@@ -67,7 +67,6 @@ export function createDemo() {
         const error = await response.json();
         throw new Error(error.error);
       }
-      if (method !== "GET") save();
       if (response.status !== 204) return response.json();
     },
   };
