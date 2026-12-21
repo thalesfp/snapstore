@@ -2,7 +2,7 @@
 
 Snapstore lets React components share state through a TypeScript class. You can test the class without rendering a component.
 
-[Preview the demo locally](./example/README.md#github-pages) · [View the example code](./example/)
+[Try the live demo](https://thalesfp.github.io/snapstore/) · [View the example code](./example/)
 
 > **Alpha** — APIs may change between releases.
 

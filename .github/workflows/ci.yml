@@ -92,3 +92,9 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+      - name: Verify the public demo URL from the README
+        run: |
+          curl --fail --silent --show-error --location --max-time 20 \
+            --retry 5 --retry-delay 5 --retry-all-errors \
+            https://thalesfp.github.io/snapstore/ -o demo.html
+          grep -Fq 'src="/snapstore/assets/' demo.html

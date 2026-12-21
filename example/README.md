@@ -2,7 +2,9 @@
 
 This example app demonstrates how Snapstore fits together in a small React application with auth, todos, forms, scoped detail views, and URL-backed filters.
 
-In the [static demo](#github-pages), choose **Open demo** to start without an account. Your tasks and profile stay in this tab through reloads. **Reset demo** restores the sample data.
+In the [live demo](https://thalesfp.github.io/snapstore/), choose **Open demo** to start without an account. Your tasks and profile stay in this tab through reloads. **Reset demo** restores the sample data.
+
+Tap or click a task title to edit it, or focus it with Tab and press Enter. Press Enter to save or Escape to cancel. In **Profile**, save a theme to switch between Light, Dark, and System.
 
 ## What It Shows
 
