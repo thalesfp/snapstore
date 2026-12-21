@@ -15,7 +15,7 @@ test("app loads with initial todos and count", async ({ page }) => {
 
 test("add todo", async ({ page }) => {
   await page.getByPlaceholder("What needs to be done?").fill("Write E2E tests");
-  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
 
   await expect(page.locator(".todo-item")).toHaveCount(4);
   await expect(page.locator(".todo-text").last()).toHaveText("Write E2E tests");

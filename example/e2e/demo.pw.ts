@@ -103,7 +103,7 @@ test("the static build works under the project path without an API server", asyn
   });
   await start(page);
   await page.getByPlaceholder("What needs to be done?").fill("Ship a demo");
-  await page.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Add", exact: true }).click();
   const task = page.locator(".todo-item").filter({ hasText: "Ship a demo" });
   await task.locator(".detail-link").click();
   await expect(page.locator(".todo-detail-title")).toHaveText("Ship a demo");
