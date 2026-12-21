@@ -23,14 +23,17 @@ urlParams.getSnapshot(); // { filter: "active", page: "2" } from ?filter=active&
 
 ### With connect()
 
-Pass the URL source alongside other stores to [`connect`](./react-integration.md). Reading it in `select` updates the view on navigation.
+Pass the URL source alongside other stores to [`connect`](./react-integration.md). Reading it in `select` updates the view on navigation. Repeated or nested query keys can produce arrays or objects, so check the value before displaying it.
 
 ```tsx
 import { connect } from "@snapstore/react";
 
 const FilterLabel = connect(({ filter }: { filter: string }) => <span>{filter}</span>, {
   stores: { urlParams },
-  select: ({ urlParams }) => ({ filter: urlParams.getSnapshot().filter ?? "all" }),
+  select: ({ urlParams }) => {
+    const { filter } = urlParams.getSnapshot();
+    return { filter: typeof filter === "string" ? filter : "all" };
+  },
 });
 ```
 
