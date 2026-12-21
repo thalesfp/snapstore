@@ -2,7 +2,7 @@
 
 This example app demonstrates how Snapstore fits together in a small React application with auth, todos, forms, scoped detail views, and URL-backed filters.
 
-[Open the live demo](https://thales.me/snapstore/). Choose **Open demo** to start without an account. Your tasks and profile stay in this tab through reloads. **Reset demo** restores the sample data.
+In the [static demo](#github-pages), choose **Open demo** to start without an account. Your tasks and profile stay in this tab through reloads. **Reset demo** restores the sample data.
 
 ## What It Shows
 
@@ -48,15 +48,14 @@ npm run test:e2e
 
 The public demo runs the same todo handlers in the browser. It uses session storage and hash routes so task links work after a refresh. The local app still uses the Node server and its login form.
 
-After the root build and example install, run these commands in `example/`.
+After the root build and example install, run these commands in `example/` and open [the local preview](http://localhost:4173/snapstore/).
 
 ```bash
 npm run build:demo
-npm run test:demo
 npm run preview -- --base=/snapstore/
 ```
 
-CI tests the static build on pull requests. After all jobs pass on `main`, GitHub Pages publishes the tested contents of `example/dist`.
+To test the build, stop the preview and run `npm run test:demo` with the Playwright browsers installed. CI tests the static build on pull requests. After all jobs pass on `main`, GitHub Pages publishes the tested contents of `example/dist`.
 
 ## Project Structure
 
