@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { serve } from "@hono/node-server";
 import jwt from "jsonwebtoken";
+import { createList, todoRoutes } from "../shared/todos";
 
 const JWT_SECRET = "snapstate-demo-secret";
 const TOKEN_EXPIRY = "1h";
@@ -14,37 +15,13 @@ interface User {
   theme: string;
 }
 
-interface Todo {
-  id: string;
-  text: string;
-  completed: boolean;
-  completedAt?: string;
-  createdAt: string;
-}
-
 const DEFAULT_DEMO_USERS: Array<User & { password: string }> = [
   { id: "1", email: "demo@example.com", name: "Demo User", notifications: true, theme: "system", password: "Demo@2024!" },
 ];
 
 const DEMO_USERS: Array<User & { password: string }> = DEFAULT_DEMO_USERS.map((u) => ({ ...u }));
 
-const initialTodos: Todo[] = [
-  { id: "1", text: "Learn snapstate", completed: true, completedAt: "2024-12-01T10:00:00Z", createdAt: "2024-12-01T09:00:00Z" },
-  { id: "2", text: "Build a todo app", completed: false, createdAt: "2024-12-01T09:30:00Z" },
-  { id: "3", text: "Add fetch support", completed: false, createdAt: "2024-12-01T09:45:00Z" },
-];
-
-const todosByUser = new Map<string, { todos: Todo[]; nextId: number }>();
-
-function getUserTodos(userId: string) {
-  if (!todosByUser.has(userId)) {
-    todosByUser.set(userId, {
-      todos: initialTodos.map((t) => ({ ...t })),
-      nextId: 4,
-    });
-  }
-  return todosByUser.get(userId)!;
-}
+const todosByUser = new Map<string, ReturnType<typeof createList>>();
 
 function verifyToken(header: string | undefined): User | null {
   if (!header?.startsWith("Bearer ")) return null;
@@ -121,101 +98,12 @@ app.patch("/api/account/profile", async (c) => {
   return c.json({ token, user: updated });
 });
 
-// --- Auth middleware for /api/todos/* ---
-
-app.use("/api/todos/*", async (c, next) => {
-  const user = verifyToken(c.req.header("Authorization"));
-  if (!user) return c.json({ error: "Unauthorized" }, 401);
-  c.set("user" as never, user as never);
-  await next();
-});
-
-app.use("/api/todos", async (c, next) => {
-  const user = verifyToken(c.req.header("Authorization"));
-  if (!user) return c.json({ error: "Unauthorized" }, 401);
-  c.set("user" as never, user as never);
-  await next();
-});
-
-// --- Todo routes ---
-
-app.get("/api/todos/:id", async (c) => {
-  const user = c.get("user" as never) as unknown as User;
-  const id = c.req.param("id");
-  const data = getUserTodos(user.id);
-  const todo = data.todos.find((t) => t.id === id);
-  if (!todo) { return c.json({ error: "Not found" }, 404); }
-  await delay(300);
-  return c.json(todo);
-});
-
-app.get("/api/todos/:id/activity", async (c) => {
-  const user = c.get("user" as never) as unknown as User;
-  const id = c.req.param("id");
-  const data = getUserTodos(user.id);
-  const todo = data.todos.find((t) => t.id === id);
-  if (!todo) { return c.json({ error: "Not found" }, 404); }
-  await delay(200);
-  const activity = [
-    { id: "1", action: "Created", timestamp: todo.createdAt },
-    ...(todo.completed ? [{ id: "2", action: "Completed", timestamp: todo.completedAt ?? new Date().toISOString() }] : []),
-  ];
-  return c.json(activity);
-});
-
-app.get("/api/todos", async (c) => {
-  const user = c.get("user" as never) as unknown as User;
-  const data = getUserTodos(user.id);
-  await delay(500);
-  return c.json(data.todos);
-});
-
-app.post("/api/todos", async (c) => {
-  const user = c.get("user" as never) as unknown as User;
-  const { text } = await c.req.json();
-  const data = getUserTodos(user.id);
-  const todo: Todo = { id: String(data.nextId++), text, completed: false, createdAt: new Date().toISOString() };
-  data.todos.push(todo);
-  await delay(300);
-  return c.json(todo);
-});
-
-app.patch("/api/todos/:id", async (c) => {
-  const user = c.get("user" as never) as unknown as User;
-  const id = c.req.param("id");
-  const updates = await c.req.json();
-  const data = getUserTodos(user.id);
-  const todo = data.todos.find((t) => t.id === id);
-  if (!todo) return c.json({ error: "Not found" }, 404);
-
-  Object.assign(todo, updates);
-  if (typeof updates.completed === "boolean") {
-    todo.completedAt = updates.completed ? new Date().toISOString() : undefined;
-  }
-
-  await delay(300);
-  return c.json(todo);
-});
-
-app.delete("/api/todos/:id", async (c) => {
-  const user = c.get("user" as never) as unknown as User;
-  const id = c.req.param("id");
-  const data = getUserTodos(user.id);
-  const idx = data.todos.findIndex((t) => t.id === id);
-  if (idx === -1) return c.json({ error: "Not found" }, 404);
-  data.todos.splice(idx, 1);
-  await delay(300);
-  return c.body(null, 204);
-});
-
-app.post("/api/todos/clear-completed", async (c) => {
-  const user = c.get("user" as never) as unknown as User;
-  const data = getUserTodos(user.id);
-  const before = data.todos.length;
-  data.todos = data.todos.filter((t) => !t.completed);
-  await delay(300);
-  return c.json({ deleted: before - data.todos.length });
-});
+app.route("/api/todos", todoRoutes(header => {
+  const user = verifyToken(header);
+  if (!user) return null;
+  if (!todosByUser.has(user.id)) todosByUser.set(user.id, createList());
+  return todosByUser.get(user.id)!;
+}));
 
 console.log("Mock API server running on http://localhost:3001");
 serve({ fetch: app.fetch, port: 3001 });
