@@ -8,7 +8,7 @@ const key = "snapstore.demo.v1";
 function seed() {
   const list = createList();
   list.todos[0].text = "Explore Snapstore";
-  list.todos[1].text = "Double-click to rename this task";
+  list.todos[1].text = "Tap or click to rename this task";
   list.todos[2].text = "Try the active filter";
   const user: User = {
     id: "1", name: "Demo User", email: "demo@example.com", theme: "system", notifications: true,

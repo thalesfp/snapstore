@@ -26,6 +26,18 @@ describe("TodoItem", () => {
     expect(screen.getByText("Test todo")).toBeTruthy();
   });
 
+  it("names each row action and supports keyboard renaming", async () => {
+    const user = userEvent.setup();
+    render(<C todo={todo} {...row} />, { wrapper });
+    screen.getByRole("checkbox", { name: todo.text }).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Rename Test todo" }));
+    await user.keyboard("{Enter}");
+    expect(row.onOpen).toHaveBeenCalledExactlyOnceWith(todo.text);
+    expect(screen.getByRole("link", { name: "Details for Test todo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete Test todo" })).toBeTruthy();
+  });
+
   it("applies completed class when todo is completed", () => {
     const { container } = render(
       <C todo={{ ...todo, completed: true, completedAt: "2024-12-01T10:00:00Z" }} {...row} />,

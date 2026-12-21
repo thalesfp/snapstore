@@ -15,6 +15,36 @@ test("an immediate refresh keeps the last toggle", async ({ page }) => {
   await expect(page.locator(".todo-count")).toHaveText("1 item left");
 });
 
+test("a task can be renamed with just the keyboard", async ({ page, browserName }) => {
+  await start(page);
+  const row = page.locator(".todo-item").first();
+  await row.getByRole("checkbox").press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(row.getByRole("button", { name: "Rename Explore Snapstore" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(row.getByRole("textbox", { name: "Task name" })).toBeFocused();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" today");
+  await page.keyboard.press("Enter");
+  await expect(row.locator(".todo-text")).toHaveText("Explore Snapstore today");
+});
+
+test.describe("touch editing", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test("one tap opens the editor and tapping outside saves", async ({ page }) => {
+    await start(page);
+    const row = page.locator(".todo-item").first();
+    await row.getByRole("button", { name: "Rename Explore Snapstore" }).tap();
+    const editor = row.getByRole("textbox", { name: "Task name" });
+    await expect(editor).toBeFocused();
+    await editor.fill("Renamed by touch");
+    await page.getByRole("heading", { name: "Todos" }).tap();
+    await expect(row.locator(".todo-text")).toHaveText("Renamed by touch");
+    await page.reload();
+    await expect(row.locator(".todo-text")).toHaveText("Renamed by touch");
+  });
+});
+
 test("the static build works under the project path without an API server", async ({ page }) => {
   const calls: string[] = [];
   page.on("request", req => {

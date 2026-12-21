@@ -23,6 +23,11 @@ export function TodoItemInner({
 }: RowProps) {
   const skipBlurRef = useRef(false);
 
+  const open = () => {
+    skipBlurRef.current = false;
+    onOpen(todo.text);
+  };
+
   const handleBlur = () => {
     if (skipBlurRef.current) {
       skipBlurRef.current = false;
@@ -42,11 +47,11 @@ export function TodoItemInner({
     }
   };
 
-
   return (
     <li className={`todo-item ${todo.completed ? "completed" : ""} ${saving ? "saving" : ""}`}>
       <input
         type="checkbox"
+        aria-label={todo.text}
         checked={todo.completed}
         onChange={() => onToggle(todo.id)}
         disabled={saving}
@@ -54,6 +59,7 @@ export function TodoItemInner({
       {editing ? (
         <input
           className="edit-input"
+          aria-label="Task name"
           value={draft}
           onChange={(e) => {
             skipBlurRef.current = false;
@@ -67,10 +73,11 @@ export function TodoItemInner({
         />
       ) : (
         <>
-          <span className="todo-text" onDoubleClick={() => { skipBlurRef.current = false; onOpen(todo.text); }}>
+          <button type="button" className="todo-text" aria-label={`Rename ${todo.text}`}
+            onClick={open} onDoubleClick={open} disabled={saving}>
             {todo.text}
-          </span>
-          <Link className="detail-link" to={`/todos/${todo.id}`}>
+          </button>
+          <Link className="detail-link" to={`/todos/${todo.id}`} aria-label={`Details for ${todo.text}`}>
             ›
           </Link>
         </>
@@ -79,7 +86,7 @@ export function TodoItemInner({
       {saving ? (
         <span className="save-spinner" />
       ) : (
-        <button className="delete-btn" onClick={() => onRemove(todo.id)}>
+        <button className="delete-btn" aria-label={`Delete ${todo.text}`} onClick={() => onRemove(todo.id)}>
           ×
         </button>
       )}
